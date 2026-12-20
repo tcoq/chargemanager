@@ -333,6 +333,7 @@ mark{
 	background: rgba(61,220,151,.15); color: #3ddc97; font-weight: 600;
 }
 .dashboard .d-pill.off { background: rgba(138,143,168,.18); color: #8a8fa8; }
+.dashboard .d-pill.err { background: rgba(255,107,122,.15); color: #ff6b7a; }
 
 /* Same font family on the settings page (inputs use 'font: inherit') */
 .settings-page, .settings-page * { font-family: 'Poppins', sans-serif; }

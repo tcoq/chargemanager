@@ -127,7 +127,9 @@
 		else if (inverterStatus == 7){
 			inverterStatusText = 'Störung'
 		}
-		document.getElementById('inverterstatus').innerHTML = inverterStatusText;
+		// Same pill look as grid direction: green while producing, grey for every other status
+		var inverterPillClass = (inverterStatus == 4) ? 'd-pill' : 'd-pill off';
+		document.getElementById('inverterstatus').innerHTML = '<span class="' + inverterPillClass + '">' + inverterStatusText + '</span>';
 		
 		var nrgKickConnectedStatus = {{wallboxes[0]}}
 		var cloudy = {{controls[3]}}
@@ -259,8 +261,8 @@
 	</div>
 	<div class="d-card">
 		<h2>Netz &amp; System</h2>
-		<!-- Sign of the grid value decides the label: negative = feed-in, positive = grid draw -->
-		<div class="d-row"><span>Netz</span><span>{{row[3]}} W {% if row[3]|float < 0 %}<span class="d-pill">Einspeisung</span>{% else %}<span class="d-pill off">Bezug</span>{% endif %}</span></div>
+		<!-- Negative grid value = grid draw: shown without sign, red pill "Netzbezug". Otherwise "Einspeisung" with green pill. -->
+		<div class="d-row"><span>Netz</span><span>{% if row[3]|float < 0 %}{{row[3]|string|replace('-','')}} W <span class="d-pill err">Netzbezug</span>{% else %}{{row[3]}} W <span class="d-pill">Einspeisung</span>{% endif %}</span></div>
 		<div class="d-row"><span>Batterie-Leistung</span><span>{{row[4]}} W</span></div>
 		<div class="d-row"><span>Batterie-Gesundheit (SOH)</span><span>{{row[7]}} %</span></div>
 		<div class="d-row"><span>Temperatur</span><span>{{row[5]}} °C</span></div>
