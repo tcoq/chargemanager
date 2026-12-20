@@ -35,8 +35,8 @@ git -c core.autocrlf=false -c core.eol=lf archive HEAD dockerfile requirements.t
 
 info "Build (kann auf dem Nano einige Minuten dauern)..."
 rsh "docker image inspect $IMAGE:latest >/dev/null 2>&1 && docker tag $IMAGE:latest $IMAGE:previous; true"
-# Why: DOCKER_BUILDKIT=1 uses the newer builder (the Legacy-Builder is deprecated) and caches layers better.
-rsh "cd $REMOTE_DIR/build_ctx && DOCKER_BUILDKIT=1 docker build -f dockerfile -t $IMAGE:$HASH -t $IMAGE:latest ." || {
+# Why: no BuildKit here - the Nano's Docker 24 has no buildx plugin, so DOCKER_BUILDKIT=1 aborts the build.
+rsh "cd $REMOTE_DIR/build_ctx && docker build -f dockerfile -t $IMAGE:$HASH -t $IMAGE:latest ." || {
   rsh "docker image inspect $IMAGE:previous >/dev/null 2>&1 && docker tag $IMAGE:previous $IMAGE:latest; true"
   die "Build fehlgeschlagen – laufender Container wurde nicht angefasst." 4; }
 
