@@ -122,7 +122,19 @@
 			document.getElementById('consumption').innerHTML += "<i class='uil uil-plug'></i>";
 		}
 		
-		if (nrgKickConnectedStatus == 1) {
+		var controlEnabled = {{controlEnabled}}
+		
+		if (controlEnabled == 0) {
+			document.getElementById("trackedcharginglabel").style.display = "none";
+			document.getElementById("slowcharginglabel").style.display = "none";
+			document.getElementById("fastcharginglabel").style.display = "none";
+			document.getElementById("trackedcharging").style.display = "none";
+			document.getElementById("slowcharging").style.display = "none";
+			document.getElementById("fastcharging").style.display = "none";
+			document.getElementById("disabledcharginglabel").style.backgroundImage = 'linear-gradient(298deg, var(--dark-blue), var(--red))';
+			document.getElementById("disabledcharginglabel").innerHTML = "<i class='uil uil-moon'></i>Charge control disabled in settings";
+		}
+		else if (nrgKickConnectedStatus == 1) {
 			document.getElementById("trackedcharginglabel").style.display = "block";
 			document.getElementById("slowcharginglabel").style.display = "block";
 			document.getElementById("fastcharginglabel").style.display = "block";

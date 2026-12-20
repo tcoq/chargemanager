@@ -23,11 +23,14 @@ class FakeWallbox(WallboxBase):
         self._retry_count = 0
         self._active_session = False
         self._locked = 0
+        # number of readData() calls, to prove that a box is not polled while the control is switched off
+        self.read_data_calls = 0
         # list of (current_in_amps, start_charging) tuples, in call order
         self.set_charging_calls = []
 
     def readData(self):
         """Return a state dict with the same keys the real controllers provide."""
+        self.read_data_calls += 1
         return {
             "chargingpower": 0,
             "temperature": 0.0,
@@ -74,7 +77,9 @@ class FakeWallbox(WallboxBase):
     def is_locked(self) -> int:
         return self._locked
 
-    def set_locked(self) -> bool:
+    def set_locked(self, locked=True) -> bool:
+        """Remember the lock state (the real controllers receive True/False from wallboxmanager)."""
+        self._locked = 1 if locked else 0
         return True
 
     def getID(self) -> int:

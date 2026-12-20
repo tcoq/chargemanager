@@ -61,7 +61,59 @@ def saveWallboxData(deviceDict, deviceID):
     finally:
         con.close()
 
+def refreshControlEnabled(current):
+    """Return the control switch state, re-read from the settings only if they changed.
+
+    Args:
+        current: last known state (1 = control on, 0 = wallboxes ignored).
+
+    Returns:
+        The new state (0 or 1). Resets WALLBOXMANAGER_SETTINGS_DIRTY when the settings were re-read.
+        Safety relevance: a settings change takes effect without restarting the service.
+    """
+    if chargemanagercommon.WALLBOXMANAGER_SETTINGS_DIRTY:
+        # getSettings() returns an empty dict on a database error and isControlEnabled() would then
+        # report 1. Keep the dirty flag in that case, otherwise a switch set to 0 would be lost.
+        if chargemanagercommon.CONTROLENABLED in chargemanagercommon.getSettings():
+            current = chargemanagercommon.isControlEnabled()
+            chargemanagercommon.WALLBOXMANAGER_SETTINGS_DIRTY = False
+    return current
+
+def releaseWallboxes(devices):
+    """Hand over the wallboxes when the control is switched off (1 -> 0), once.
+
+    Resets only software state: retry counter, mutual-exclusion lock and active-session flag of each
+    device, and sets connected/ischarging/chargingpower of the 'wallboxes' table to 0 so that stale
+    rows do not mislead the UI, the smart plug or the strategy. It sends NO command to any device and
+    does NOT stop a running charge session (owner decision); the box continues on its own settings.
+
+    Args:
+        devices: list of wallbox controllers (NRGKick, Pulsar, KEBA P30).
+    """
+    for device in devices:
+        device.setRetryCount(0)
+        device.set_locked(False)
+        device.setActiveChargingSession(False)
+    con = chargemanagercommon.getDBConnection()
+    try:
+        cur = con.cursor()
+        cur.execute("UPDATE wallboxes SET connected = 0, ischarging = 0, chargingpower = 0")
+        con.commit()
+        cur.close()
+    except Exception:
+        log.error(f"Error resetting wallboxes table: {traceback.format_exc()}")
+    finally:
+        con.close()
+
 def main():
+    """Main loop of the wallbox manager: polls the wallboxes and applies the charging strategy.
+
+    Runs endless, one cycle every READ_WRITE_INTERVAL_SEC seconds. No parameters, no return value.
+    Side effects: reads/writes the 'wallboxes' table, sends commands to the wallboxes.
+    Safety relevance: when the control switch is off, no wallbox is polled and no command is sent;
+    the switch is evaluated at the start of each cycle, before each device, right after readData()
+    (before any auto-switch or offline handling), inside the retry wait and before the chargelog entry.
+    """
     log.info(f"Module {__name__} started...")
 
     # Initialize controllers
@@ -71,8 +123,22 @@ def main():
 
     devices = [nrgkick, pulsar, kebap30]
 
+    controlEnabled = 1
+    controlWasEnabled = True
+
     while True:
         try:
+            controlEnabled = refreshControlEnabled(controlEnabled)
+            if (controlEnabled == 0):
+                # control switched off: no polling and no commands, the wallboxes are treated as not present
+                if (controlWasEnabled):
+                    log.info("Wallbox control disabled in settings. Wallboxes are ignored.")
+                    releaseWallboxes(devices)
+                    controlWasEnabled = False
+                time.sleep(READ_WRITE_INTERVAL_SEC)
+                continue
+            controlWasEnabled = True
+
             chargemode = chargemanagercommon.getChargemode()
             chargingPossible_global = 0
             availablePowerRange = 0
@@ -81,8 +147,20 @@ def main():
             total_cycle_charging_power = 0
             
             for device in devices:
+                # the switch may be turned off in the middle of a cycle: no further device access,
+                # no offline handling and no mode change for the remaining devices
+                controlEnabled = refreshControlEnabled(controlEnabled)
+                if (controlEnabled == 0):
+                    break
+
                 # 1. Read hardware telemetry
                 deviceDict = device.readData()
+
+                # the switch may be turned off while the (slow) poll is running: no auto-switch to SLOW,
+                # no offline handling (DISABLED fallback) and no other command after that
+                controlEnabled = refreshControlEnabled(controlEnabled)
+                if (controlEnabled == 0):
+                    break
                 
                 # 2. Persist live status for UI/Dashboard
                 saveWallboxData(deviceDict, device.getID())
@@ -149,11 +227,18 @@ def main():
                         
                         successful = False
                         for retry in range(3):
+                            # the switch may be turned off during the 13 s wait: stop talking to the device at once
+                            controlEnabled = refreshControlEnabled(controlEnabled)
+                            if (controlEnabled == 0):
+                                break
                             device.setCharging(chargePowerValue, bool(chargingPossible_local))
                             log.info(f"Retry {retry} for ID {device.getID()}: Start={chargingPossible_local}, Current={chargePowerValue}A")
                             
                             time.sleep(13)
 
+                            controlEnabled = refreshControlEnabled(controlEnabled)
+                            if (controlEnabled == 0):
+                                break
                             deviceDict = device.readData()
                             saveWallboxData(deviceDict, device.getID())
                             
@@ -166,6 +251,11 @@ def main():
                                     log.info(f"Successfully stopped: ID {device.getID()}")
                                     device.setActiveChargingSession(False)
                                 break
+
+                        if (controlEnabled == 0):
+                            # leave the device loop without any further device access or mode change,
+                            # the next cycle runs the 1 -> 0 hand-over
+                            break
 
                         if not successful:
                             if device.isActiveChargingSession() or chargingPossible_local == 1:
@@ -210,6 +300,11 @@ def main():
                     elif (device.getRetryCount() > 3):
                         device.setRetryCount(4)
                         time.sleep(3)
+
+            if (controlEnabled == 0):
+                # cycle aborted by the switch: no chargelog entry, the next cycle runs the 1 -> 0 hand-over
+                time.sleep(READ_WRITE_INTERVAL_SEC)
+                continue
 
             # --- 7. CONSOLIDATED LOGGING (ONCE PER CYCLE) ---
             # This writes exactly one entry into chargelog representing the whole system.

@@ -29,7 +29,14 @@ _lastMode           = 0
 
 
 def readSettings():
-    global HOUSE_BAT_SOC_START, BATTERY_MAX_CONSUMPTION, STD_DEV_THRESHOLD, CHARGEMODE_AUTO
+    """Reload the strategy settings from the database if they were flagged as changed.
+
+    No parameters, no return value. Side effects: updates the module globals (SOC in %, power in W,
+    CONTROL_ENABLED 0/1) and resets CHARGEMANAGER_SETTINGS_DIRTY.
+    Safety relevance: CONTROL_ENABLED=0 stops the strategy; the read falls back to 1 on unreadable
+    settings, so a database error never switches the control off by accident.
+    """
+    global HOUSE_BAT_SOC_START, BATTERY_MAX_CONSUMPTION, STD_DEV_THRESHOLD, CHARGEMODE_AUTO, CONTROL_ENABLED
     if not chargemanagercommon.CHARGEMANAGER_SETTINGS_DIRTY:
         return
     HOUSE_BAT_SOC_START     = int(chargemanagercommon.getSetting(chargemanagercommon.BATTERYSTARTSOC))
@@ -38,6 +45,7 @@ def readSettings():
     # tested on 9400 watt system with std_dev_threshold of 585, which results in divisor of 16
     STD_DEV_THRESHOLD       = int(chargemanagercommon.getSetting(chargemanagercommon.PVPEAKPOWER)) / 16
     CHARGEMODE_AUTO         = int(chargemanagercommon.getSetting(chargemanagercommon.CHARGEMODEAUTO))
+    CONTROL_ENABLED         = chargemanagercommon.isControlEnabled()
     chargemanagercommon.CHARGEMANAGER_SETTINGS_DIRTY = False
 
 
@@ -319,6 +327,13 @@ def cleanupData():
 # Main, init and repeat reading
 #
 def main():
+    """Main loop of the charge manager: reloads settings and runs the charging strategy cyclically.
+
+    Runs endless, no parameters, no return value. Side effects: writes the 'controls' table via the
+    strategy and does the periodic cleanup.
+    Safety relevance: the strategy only runs while CONTROL_ENABLED is 1 (a wallbox is connected and
+    the mode is not DISABLED); with the switch off the wallboxes are ignored completely.
+    """
     global canSwitchToTracked, _lastMode
     os.environ['TZ'] = 'Europe/Berlin'
     time.tzset()
@@ -332,7 +347,9 @@ def main():
             log.debug(f"sleeped {READ_INTERVAL_SEC} seconds")
 
             try:
-                if (chargemanagercommon.isAnyWallboxConnected() == 1
+                # control switched off in settings: do not touch the charge strategy, the wallboxes are ignored
+                if (CONTROL_ENABLED == 1
+                        and chargemanagercommon.isAnyWallboxConnected() == 1
                         and chargemanagercommon.getChargemode() != chargemanagercommon.DISABLED_MODE):
                     calcEfficientChargingStrategy()
                 else:

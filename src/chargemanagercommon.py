@@ -40,6 +40,7 @@ ALWAYSPLUGSTARTTO ='alwaysPlugstartTo'
 PLUGSTARTFROMSOC ='plugstartFromSOC'
 PLUGENABLED ='plugEnabled'
 ALLOWPLUGUSEHOUSEBATTERY ='allowPlugUseBattery'
+CONTROLENABLED = 'controlEnabled'
 
 SOLAREDGE_SETTINGS_DIRTY = True
 NRGKICK_SETTINGS_DIRTY = True
@@ -48,6 +49,7 @@ KEBAP30_SETTINGS_DIRTY = True
 SMARTPLUG_SETTINGS_DIRTY = True
 FRONTEND_SETTINGS_DIRTY = True
 CHARGEMANAGER_SETTINGS_DIRTY = True
+WALLBOXMANAGER_SETTINGS_DIRTY = True
 
 TRACKED_MODE = 3
 FAST_MODE = 1
@@ -70,6 +72,19 @@ def init():
 
 def getSetting(key):
     return getSettings()[key]
+
+def isControlEnabled():
+    """Return 1 if the wallbox control is switched on in the settings, otherwise 0.
+
+    Reads the 'controlEnabled' setting (0 = ignore all wallboxes, 1 = normal operation).
+    Safety relevance: on a missing key, an unreadable database or an invalid value this returns 1,
+    i.e. the behaviour of the system without this switch, so a defect never silently turns the
+    control off. Has no side effects besides one read of the settings table.
+    """
+    try:
+        return 0 if int(getSettings().get(CONTROLENABLED, 1)) == 0 else 1
+    except (TypeError, ValueError):
+        return 1
 
 def getDBConnection():
     con = sqlite3.connect('/data/chargemanager_db.sqlite3',timeout=7)
@@ -625,6 +640,12 @@ def initControlsTable():
         con.close()
 
 def initSettingsTable():
+    """Create the 'settings' table, migrate it and insert the default row if it is empty.
+
+    No parameters, no return value. Side effects: DDL/INSERT on the database; adds the missing
+    'controlEnabled' column to settings tables created by older versions.
+    Safety relevance: the migration default is 1 (control on), so an update keeps the previous behaviour.
+    """
     con = getDBConnection()
     settings = None
     try:
@@ -660,6 +681,17 @@ def initSettingsTable():
         cur = con.cursor()
         cur.execute(settings_sql)
         cur.close()
+        # migration: databases created before the control switch lack the column. The default 1 keeps
+        # the previous behaviour (control on) for the existing settings row and for the INSERT below.
+        cur = con.cursor()
+        cur.execute("PRAGMA table_info(settings)")
+        existingColumns = [column[1] for column in cur.fetchall()]
+        cur.close()
+        if (CONTROLENABLED not in existingColumns):
+            cur = con.cursor()
+            cur.execute("ALTER TABLE settings ADD COLUMN " + CONTROLENABLED + " integer NOT NULL DEFAULT 1")
+            con.commit()
+            cur.close()
         cur = con.cursor()
         cur.execute("SELECT seip FROM settings")
         settings = cur.fetchone()

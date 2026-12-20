@@ -57,3 +57,36 @@ Verworfen: Die Umsetzung (Commits 5e333bd bis 6b2a1ab) wurde mit dem Commit „U
 - [ ] Auf dem Handy (<600px) wird das Chart mit kleinerer Höhe und Achsenschrift gezeichnet; Desktop-Werte bleiben unverändert.
 - [ ] Settings-Tabelle stapelt Label und Eingabefeld auf kleinen Bildschirmen untereinander.
 - [ ] Keine Änderung an Lade-Logik, Sicherheitsgrenzen oder Python-Code; `pytest` bleibt grün.
+
+### US-6: Wallbox-Steuerung per Schalter abschalten   [✅ fertig – Folgepunkte unten]
+**Als** Nutzer **möchte ich** in den Settings die gesamte Wallbox-Steuerung ein- und ausschalten können, **damit** ich die Wallboxen komplett aus der Regelung nehmen kann, ohne die Konfiguration zu verlieren.
+
+**Settings-Oberfläche:**
+- Neue Überschrift `WALLBOXES` direkt oberhalb von `NRGKICK`, gleiche Darstellung wie die bestehenden Überschriften (`<h3 class="card">`, zentriert, mit `<br>` davor). Farbe analog zu `PULSAR WALLBOX`: `var(--green)`.
+- Neue Zeile `Control enabled [0|1]` (Eingabe vom Typ `number`, wie `Enabled [0|1]` bei TP-LINK SMART PLUG), direkt unter der Überschrift `WALLBOXES`.
+
+**Fertig, wenn:**
+- [ ] `settings` enthält ein neues Feld `controlEnabled` (Default `1`), gespeichert wie die anderen Settings über `saveSettings()`. Bestehende Datenbanken werden per `CREATE`/`ALTER`-Schritt beim Start ergänzt; `data/` wird dabei nicht manuell angefasst.
+- [ ] Bei `controlEnabled = 1` läuft alles exakt wie bisher (Regelung, Strategien slow/fast/tracked, Web-Oberfläche).
+- [ ] Bei `controlEnabled = 0` sendet die Regelung keine Befehle an NRGKick, Pulsar und KEBA P30 und fragt sie auch **nicht ab** (kein Status-, Leistungs- oder Ladezustand-Polling). Die Wallboxen werden so behandelt, als wären sie nicht vorhanden.
+- [ ] Startseite: Bei `controlEnabled = 0` werden die Lade-Buttons (Disabled/Slow/Fast/Tracked) ausgeblendet, genau wie bei „alle Wallboxen offline“. Statt „Offline“ steht dort der Text **„Charge control disabled in settings“**.
+- [ ] Die Umschaltung wirkt ohne Neustart des Dienstes (Settings werden wie bisher über die Dirty-Flags neu gelesen).
+- [ ] Ein automatischer Test prüft: Bei `0` gibt es keinen Wallbox-Schreibzugriff (über `FakeWallbox`), bei `1` bleibt das Verhalten unverändert. Keine Hardware-Tests.
+
+**Entschieden:**
+- Ein laufender Ladevorgang wird beim Umschalten von `1` auf `0` **nicht** gestoppt. Die Regelung gibt ihn ab (Owner-Entscheidung).
+
+**Offen:**
+- Wird der Schalter von der Startseite aus umgeschaltet? Vorschlag: nein, nur in den Settings.
+
+**Hinweise für den PO:** Änderung an der Lade-Logik (`chargemanager.py`, `wallboxmanager.py`) → `architect` vor dem `developer`. Sicherheitsgrenzen bleiben unberührt, aber der Schalter ist eine neue Eingriffsmöglichkeit und braucht einen Test.
+
+**Architektur (architect):**
+- `chargemanagercommon.py`: Konstante `CONTROLENABLED='controlEnabled'`, Flag `WALLBOXMANAGER_SETTINGS_DIRTY`; in `initSettingsTable` nach dem CREATE: `PRAGMA table_info(settings)`, fehlt `controlEnabled` -> `ALTER TABLE settings ADD COLUMN controlEnabled integer NOT NULL DEFAULT 1` (bestehende Zeile erhält 1; CREATE und INSERT bleiben unverändert, INSERT nutzt den Default). Neue Hilfsfunktion `isControlEnabled()` (`getSetting`, bei Fehler/fehlendem Key -> 1, d.h. wie bisher).
+- `frontend.py`: `saveForm` übernimmt `controlEnabled` in `data` (`request.form.get`, Default "1", nur "0"/"1" zulassen) und setzt `WALLBOXMANAGER_SETTINGS_DIRTY=True`; `renderPage` übergibt `controlEnabled=isControlEnabled()` ans Template.
+- `wallboxmanager.main`: Flag-gesteuertes Einlesen am Schleifenanfang (wie andere Module). Bei 0: `continue` vor `readData`/`saveWallboxData`/Steuerung (also kein Polling, kein `setCharging`, kein OFFLINE-Pfad, kein `setChargemode(DISABLED)`), mit `time.sleep(READ_WRITE_INTERVAL_SEC)`. Beim Übergang 1->0 einmalig: je Gerät `setRetryCount(0)`, `set_locked(False)`, `setActiveChargingSession(False)`; Tabelle `wallboxes` auf connected/ischarging/chargingpower=0 (nur DB, kein Gerätezugriff). Im Retry-Loop (`for retry in range(3)`, je 13 s Sleep) vor jedem `setCharging` Flag prüfen und abbrechen. Chargemode in `controls` NICHT ändern.
+- `chargemanager.main`: bei 0 `calcEfficientChargingStrategy` überspringen (sonst setzt Batterieschutz weiter den Modus, `chargingPossible` wird geschrieben); Flag über `readSettings` (`CONTROL_ENABLED`).
+- `templates/index.html`: `controlEnabled` als JS-Variable; `if (controlEnabled == 0)` -> gleiche Ausblendung wie der Offline-Zweig (Zeilen 140-147), Text „Charge control disabled in settings“ statt „Offline“; Zweig steht VOR der `nrgKickConnectedStatus`-Abfrage. `templates/settings.html`: vor Zeile 259 (NRGKICK) Überschrift `WALLBOXES` (`var(--green)`) + Zeile `Control enabled [0|1]` (type number, id/name `controlEnabled`).
+- Tests (`tests/test_control_enabled.py`, FakeWallbox, Controller-Klassen per monkeypatch in `wallboxmanager` ersetzt, `time.sleep` wirft nach 1 Zyklus): 0 -> `setCharging`/`readData` 0 Aufrufe in FakeWallbox, kein Chargemode-Wechsel; 1 -> unverändert (setCharging wird aufgerufen); Umschalten 1->0 stoppt laufende Ladung nicht (kein `setCharging(…, False)`); Migration: alte settings-Tabelle ohne Spalte -> nach `initSettingsTable` Wert 1; `chargemanager` bei 0 schreibt nichts in `controls`; Frontend-Render bei 0 enthält den Text.
+- Risiken: (1) Stale `wallboxes`-Zeile (connected/ischarging) würde `isAnyWallboxConnected`, `getActiveWallboxId`, SmartPlug (`isWallboxCharging`) und Startseite fehlleiten -> beim Übergang nullen. (2) OFFLINE-Zähler (3 Fehlversuche -> DISABLED) darf bei 0 nicht laufen -> `continue` vor der Schleife, Zähler reset. (3) Beim Wiedereinschalten mit laufender Ladung und Modus DISABLED stoppt die Regelung diese Ladung (bestehendes Verhalten) -> im Test dokumentieren. (4) Ladung läuft bei 0 unregelt weiter, Strom evtl. hoch (Owner-Entscheidung, Max-Strom-Grenzen hardwareseitig/Wallbox). (5) Mutual-Exclusion-Lock bleibt sonst hängen -> beim Übergang entsperren. (6) Controller-Konstruktion/Dirty-Flags der Controller bleiben unberührt (kein Netzwerk im Konstruktor prüfen/ändern).
+- Dateien: `src/chargemanagercommon.py`, `src/frontend.py`, `src/wallboxmanager.py`, `src/chargemanager.py`, `templates/index.html`, `templates/settings.html`, `tests/test_control_enabled.py` (+ ggf. `tests/fakes.py` um Zähler für Aufrufe).

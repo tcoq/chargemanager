@@ -79,6 +79,13 @@ def getJSONForSolaredgeData():
 #
 @server.route("/")
 def renderPage():
+    """Render the start page (index.html) with the latest live data.
+
+    No parameters (uses the Flask request). Returns the rendered HTML, "FORBIDDEN" when the
+    authentication fails or "No data" when the database has no rows yet.
+    Side effects: read-only database access. Safety relevance: controlEnabled is passed to the
+    template so the UI hides the charge buttons and shows a hint when the control is off in settings.
+    """
     row = None 
     wallboxes = None 
     controls = None
@@ -126,7 +133,7 @@ def renderPage():
     elif (chargemode == 3):
         trackedcharging = "checked"        
 
-    return render_template('index.html', row = row, trackedcharging = trackedcharging , fastcharging = fastcharging, slowcharging=slowcharging, controls=controls, wallboxes=wallboxes, disabledcharging=disabledcharging, secret=secret, tempdata=getJSONForSolaredgeData())
+    return render_template('index.html', row = row, trackedcharging = trackedcharging , fastcharging = fastcharging, slowcharging=slowcharging, controls=controls, wallboxes=wallboxes, disabledcharging=disabledcharging, secret=secret, tempdata=getJSONForSolaredgeData(), controlEnabled=chargemanagercommon.isControlEnabled())
 
 @server.route("/api/status")
 def getApiStatus():
@@ -191,6 +198,13 @@ def renderForm():
 
 @server.route('/settings', methods=['POST'])
 def saveForm():
+    """Store the posted settings form and flag all modules to reload their settings.
+
+    No parameters (uses the Flask request form). Returns the rendered settings page, or "FORBIDDEN"
+    when the authentication fails. Side effects: writes the 'settings' table, sets the *_DIRTY flags.
+    Safety relevance: the control switch accepts only "0" or "1" and defaults to "1", so a malformed
+    or old form can never disable the charge control by accident.
+    """
     try:
         status = checkAuth(request)
         if (status == -1):
@@ -224,6 +238,11 @@ def saveForm():
         data[chargemanagercommon.PLUGENABLED]  = request.form[chargemanagercommon.PLUGENABLED]
         data[chargemanagercommon.ALLOWPLUGUSEHOUSEBATTERY]  = request.form[chargemanagercommon.ALLOWPLUGUSEHOUSEBATTERY]
 
+        # control switch: only "0" or "1" are accepted, anything else (or a missing field of an old
+        # form) falls back to "1" so the control is never switched off by accident
+        controlEnabledForm = request.form.get(chargemanagercommon.CONTROLENABLED, "1")
+        data[chargemanagercommon.CONTROLENABLED]  = controlEnabledForm if controlEnabledForm in ("0", "1") else "1"
+
         chargemanagercommon.saveSettings(data)
 
         # force to reload setting in all modules
@@ -234,6 +253,7 @@ def saveForm():
         chargemanagercommon.FRONTEND_SETTINGS_DIRTY = True
         chargemanagercommon.CHARGEMANAGER_SETTINGS_DIRTY = True
         chargemanagercommon.KEBAP30_SETTINGS_DIRTY = True
+        chargemanagercommon.WALLBOXMANAGER_SETTINGS_DIRTY = True
     except:
         log.error(traceback.format_exc()) 
 
