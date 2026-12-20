@@ -1,3 +1,5 @@
 
 src/chargemanager.properties
 *.properties
+
+scripts/jetson/config.local.sh

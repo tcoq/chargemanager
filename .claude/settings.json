@@ -1,0 +1,33 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python -m pytest:*)",
+      "Bash(python -m pylint:*)",
+      "Bash(bash scripts/jetson/*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)"
+    ],
+    "ask": [
+      "Edit(./.claude/**)",
+      "Write(./.claude/**)",
+      "Edit(./scripts/jetson/**)",
+      "Write(./scripts/jetson/**)"
+    ],
+    "deny": [
+      "Read(./data/**)",
+      "Read(./**/*.properties)",
+      "Read(./tests/manual/**)",
+      "Read(./scripts/jetson/config.local.sh)",
+      "Bash(git push:*)",
+      "Bash(git tag -d:*)",
+      "Bash(git tag -f:*)",
+      "Bash(git tag --delete:*)",
+      "Bash(sudo:*)",
+      "Bash(ssh:*)",
+      "Bash(scp:*)",
+      "Bash(sftp:*)",
+      "Bash(docker:*)"
+    ]
+  }
+}

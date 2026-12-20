@@ -1,0 +1,4 @@
+# Kopieren nach config.local.sh (wird nicht committet) und anpassen.
+JETSON_USER="<ssh-benutzer>"
+JETSON_HOST="<jetson-ip>"
+REMOTE_DIR="/home/<ssh-benutzer>/<pfad>/chargemanager"   # enthaelt data/ (Docker-Volume)

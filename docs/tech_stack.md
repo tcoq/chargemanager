@@ -1,0 +1,40 @@
+# Tech Stack & Coding-Regeln
+
+Verbindlich für alle Agenten. Kurz halten – veraltete Punkte überschreiben.
+
+| Bereich | Festlegung |
+|---|---|
+| Sprache | Python 3.11 (Image `python:3.11-slim`, Ziel: Jetson Nano, arm64) |
+| Web | Flask 2.2 + Jinja-Templates (`templates/`, `static/`), Port 5000 |
+| Geräte | pymodbus 3.15 (SolarEdge, KEBA), paho-mqtt (Pulsar), requests (NRGkick) |
+| Daten | SQLite in `/data` (Volume), Settings in `.properties` |
+| Nebenläufigkeit | Threads (`main.py`) – kein asyncio-Umbau |
+| Deployment | Docker, `--network host`, Container `chargemanager`, Volume `/data` |
+| Tests | pytest + Fakes (`requirements-dev.txt`, nicht im Image); Hardware-Skripte nur in `tests/manual/` |
+
+## Ordner
+```
+src/                 Module (flach) ; src/wallbox/ ein Controller pro Wallbox-Typ von WallboxBase
+tests/               automatische Tests (pytest, ohne Netzwerk)
+tests/manual/        Hardware-Skripte (nur User, nie Agenten)
+scripts/jetson/      Deploy/Status/Cleanup/Rollback
+docs/                requirements, architektur, jetson, Analyse
+```
+
+## Clean-Code-Regeln
+1. Neue Wallbox = neue Klasse in `src/wallbox/` von `WallboxBase`; keine Sonderfälle in `chargemanager.py`.
+2. Funktionen ≤ ca. 40 Zeilen, eine Aufgabe; keine neuen globalen Zustände ohne Grund.
+3. Jeder Netzwerk-/Modbus-Zugriff hat Timeout und Fehlerbehandlung; ein Fehler darf keinen Thread beenden.
+4. `logging` statt `print`. Keine Geheimnisse, keine festen IPs im Code.
+5. Bestehenden Stil (camelCase-Funktionen) beibehalten, keine Umbenennungs-Großaktionen.
+6. Keine neuen Pakete ohne Rücksprache; Versionen in `requirements.txt` pinnen.
+
+## Definition of Done
+- [ ] Alle „Fertig, wenn“-Kriterien der Story erfüllt, je Kriterium ein Test (mit Fake, ohne Netzwerk)
+- [ ] `python -m pytest tests` grün
+- [ ] `python -m pylint src --errors-only` ohne neue Fehler
+- [ ] Bei Lade-Logik: Max-Strom/Phasen/SOC-Grenzen durch Test abgedeckt
+- [ ] Tester ✅, Story in `docs/requirements.md` auf ✅
+
+## Token-Regeln
+Nur lesen, was nötig ist (erst Grep/Glob). Keine Logs/DB/`data/` lesen. Berichte kurz.
