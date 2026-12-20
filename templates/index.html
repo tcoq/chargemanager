@@ -2,6 +2,7 @@
 <html lang="de">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
 	<link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.3.1/css/bootstrap.min.css" integrity="sha384-ggOyR0iXCbMQv3Xipma34MD+dH/1fQ784/j6cY/iJTQUOhcWr7x9JvoRxT2MZw1T" crossorigin="anonymous">
 	<link rel="stylesheet" href="https://unicons.iconscout.com/release/v2.1.5/css/unicons.css">
 	<link href="{{ url_for('static', filename='css/style.css') }}"" rel="stylesheet" type="text/css">
@@ -23,7 +24,8 @@
 		var options = {
 		interpolateNulls: true,
 		chartArea: {
-			height: 'auto',
+			left: 36, top: 10, right: 8, bottom: 28,
+			height: '75%',
 			width: 'auto'
 		},
 		height: 220,
