@@ -124,7 +124,7 @@ Vorlage: `docs/mockups/ui-mockup.html` (Abschnitt Einstellungen).
 
 **Nachtrag (Farben der Überschriften, direkt umgesetzt):** WALLBOXES, NRGKICK, PULSAR WALLBOX und KEBA P30 WALLBOX grün; TP-LINK SMART PLUG und TP-LINK PV CONTROLLED blau; SOLAREDGE rot. Farben wie im Mockup.
 
-### US-8: Startseite nach Mockup umbauen   [✅ fertig]
+### US-8: Startseite nach Mockup umbauen   [offen – Nachbesserung über US-9]
 **Als** Nutzer **möchte ich** auf der Startseite die Werte und Lademodi übersichtlich in Karten sehen, **damit** ich den Ladezustand schneller erfasse.
 
 Vorlage: `docs/mockups/ui-mockup.html` (Abschnitt Dashboard), nur mit Daten, die die Startseite heute schon hat.
@@ -143,5 +143,56 @@ Vorlage: `docs/mockups/ui-mockup.html` (Abschnitt Dashboard), nur mit Daten, die
 - Der Batterie-Kachelwert im Mockup (82 %) entspricht dem SOC aus `row[6]`. Bestätigen.
 
 **Hinweise für den PO:** Reine Template-/CSS-Änderung, `architect` nicht nötig. `developer` mit US-8; `tester` danach.
+
+**Dateien:** `templates/index.html`, `static/css/style.css`.
+
+### US-9: Startseite an Mockup angleichen (Chart, Icons, deutsche Texte)   [offen]
+**Als** Nutzer **möchte ich** die Startseite optisch und textlich wie im Mockup sehen, **damit** sie zur Settings-Seite passt und die Begriffe deutsch sind.
+
+Vorlage: `docs/mockups/ui-mockup.html` (Abschnitt Dashboard). US-8 wird dadurch nicht erfüllt, bis US-9 abgenommen ist.
+
+**Fertig, wenn:**
+- [ ] Das Chart sieht aus wie im Mockup: Flächen-Verlauf für Produktion (grün, Verlauf nach unten transparent), Verbrauch rot, Laden orange; dezente Gitterlinien, helle Achsenschrift in gedämpftem Grau, nicht 14 px weiß. Umsetzung mit dem bestehenden Google-Chart (AreaChart, `areaOpacity`), keine neue Bibliothek.
+- [ ] Die Lademodus-Buttons zeigen Icon und Text wie im Mockup: „⏸ Aus“, „🐢 Langsam“, „⚡ Schnell“, „☀ PV-Überschuss“. Aktiver Modus mit Verlauf und Glow. Die Unicons werden für diese Buttons nicht mehr genutzt.
+- [ ] Die Texte sind deutsch wie im Mockup: „Leistungsverlauf heute“, „Netz & System“, „Produktion“, „Verbrauch“, „Laden“, „Batterie“, „Ladeleistung“, „Wechselrichter“, „Temperatur“, „Batterie-Leistung“, „Einspeisung“.
+- [ ] Die Meldung bei deaktivierter Steuerung lautet „Ladesteuerung ist in den Einstellungen deaktiviert“ (statt „Charge control disabled in settings“). Das ändert den Text aus US-6; die Freigabe dafür ist im Entscheid unten vermerkt.
+- [ ] Der Offline-Zustand zeigt „Offline“ auf Deutsch, der Ladezustand bleibt über die bestehenden Anzeige-IDs erkennbar.
+- [ ] Die Icon-Zeilen der Produktion und des Verbrauchs (Wolke, Stecker) bleiben erhalten.
+- [ ] Keine Änderung an Python-Code, Ladelogik oder Formular-IDs; `pytest` bleibt grün.
+
+**Entschieden:**
+- Deutsche Texte und Emoji-Icons nach Mockup, der User hat die deutschen Texte ausdrücklich gewünscht.
+
+- Der Owner hat alle deutschen Texte bestätigt, auch die geänderte Meldung bei deaktivierter Steuerung (US-6 nannte früher den englischen Text).
+- Das Google-Chart wird durch ein eigenes SVG ersetzt (US-10), damit der Verlauf wie im Mockup aussieht.
+
+### US-10: Startseiten-Chart als eigenes SVG nach Mockup   [offen]
+**Als** Nutzer **möchte ich** den Leistungsverlauf so sehen wie im Mockup (Fläche mit Verlauf nach unten), **damit** das Diagramm zur übrigen Oberfläche passt.
+
+**Fertig, wenn:**
+- [ ] Das Google-Chart auf der Startseite wird durch ein Inline-SVG ersetzt, das per JavaScript aus `tempdata` gezeichnet wird. Die Daten bleiben gleich: Zeitstempel in Spalte 0, Produktion in Spalte 1, Verbrauch in Spalte 2, Laden in Spalte 3 nur wenn Spalte 4 gleich 1 ist.
+- [ ] Produktion als Linie in Grün mit Fläche, die von ca. 35 % Deckkraft nach unten auf 0 ausläuft (SVG-`linearGradient`). Verbrauch in Rot, Laden in Orange, jeweils als Linie.
+- [ ] Gitterlinien dezent (rgba 255,255,255 mit 0.06), Beschriftung der Zeitachse in gedämpftem Grau (#8a8fa8), 11 px, mindestens 00:00/12:00/Ende der Daten.
+- [ ] Ohne Daten zeigt das Diagramm keinen Fehler, sondern bleibt leer.
+- [ ] Keine neue Bibliothek und keine Abhängigkeit (Google Charts wird von dieser Seite nicht mehr geladen, falls nichts anderes es braucht).
+- [ ] Die Anzeige-Logik (`loadText()`, Modus-Buttons, Wolke/Stecker) bleibt unverändert; keine Python-Änderung.
+- [ ] `pytest` bleibt grün.
+
+**Dateien:** `templates/index.html`.
+
+### US-11: Startseite stürzt bei Fehler in der Chart-Abfrage ab   [✅ fertig]
+**Als** Nutzer **möchte ich** die Startseite auch dann sehen, wenn die Chart-Daten nicht gelesen werden können, **damit** ich nicht eine Fehlerseite (500) bekomme.
+
+Befund: In `src/frontend.py` (ca. Z. 60–85) wird `data` im `try` gesetzt. Schlägt die Abfrage fehl, fängt `except` den Fehler ab und loggt ihn, aber `data` bleibt undefiniert. Danach liefert `json.dumps(data)` einen `NameError` und die Startseite antwortet mit 500. Der Fehler existiert seit vor US-10.
+
+**Fertig, wenn:**
+- [ ] `data` wird vor dem `try` mit einer leeren Liste initialisiert. Bei einem Fehler wird `[]` zurückgegeben und der Fehler wie bisher geloggt.
+- [ ] Ein automatischer Test erzwingt eine Exception in der Abfrage (z. B. über einen Monkeypatch auf die Verbindung) und prüft, dass `GET /` mit HTTP 200 antwortet und das Chart-Array leer ist.
+- [ ] Der Chart-Code auf der Startseite (US-10) bleibt unverändert; keine Änderung an Lade-Logik oder Sicherheitsgrenzen.
+- [ ] `pytest` bleibt grün.
+
+**Hinweise für den PO:** Kleine Python-Änderung ohne Lade-Logik → `architect` nicht nötig. `developer` mit US-11, danach `tester`.
+
+**Dateien:** `src/frontend.py`, `tests/test_control_enabled.py` oder neue Testdatei unter `tests/`.
 
 **Dateien:** `templates/index.html`, `static/css/style.css`.

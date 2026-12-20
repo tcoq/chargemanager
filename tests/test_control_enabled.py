@@ -296,7 +296,7 @@ def test_start_page_shows_disabled_text(db, monkeypatch):
     html = client.get("/").get_data(as_text=True)
 
     assert "var controlEnabled = 0" in html
-    assert "Charge control disabled in settings" in html
+    assert "Ladesteuerung ist in den Einstellungen deaktiviert" in html
 
 
 def test_start_page_enabled_flag(db, monkeypatch):
@@ -341,3 +341,14 @@ def test_db_error_keeps_dirty_flag_so_switch_off_is_not_lost(db, wm, monkeypatch
     for box in boxes:
         assert box.read_data_calls == 0
         assert box.set_charging_calls == []
+
+
+def test_start_page_chart_is_inline_svg(db, monkeypatch):
+    """US-10: the start page draws its chart as inline SVG with a gradient and no Google Charts loader."""
+    _frontend, client = _prepareFrontend(db, monkeypatch)
+
+    html = client.get("/").get_data(as_text=True)
+
+    assert 'id="gPv"' in html or "linearGradient" in html
+    assert "gstatic.com/charts" not in html
+    assert "google.charts" not in html

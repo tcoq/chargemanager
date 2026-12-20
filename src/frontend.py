@@ -55,7 +55,16 @@ def checkAuth(request):
 # JSON data for GoogleChart input
 #
 def getJSONForSolaredgeData():
+        """Return the last 12 hours of PV/house/charging data (5 minute averages) as a JSON string.
+
+        No parameters. Returns a JSON array of rows (interval, pvprod [W], houseconsumption [W],
+        chargerange [W], chargingpossible); "[]" when the query fails, so the start page still renders.
+        Side effects: read-only database access, logs the traceback on error. No safety relevance
+        (display only, does not touch the charge control).
+        """
         con = chargemanagercommon.getDBConnection()
+        # empty chart on a failed query, so json.dumps below never hits an undefined name (HTTP 500)
+        data = []
         
         try:
             cur = con.cursor()
