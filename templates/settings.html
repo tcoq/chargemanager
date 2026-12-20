@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
 	<link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.3.1/css/bootstrap.min.css" integrity="sha384-ggOyR0iXCbMQv3Xipma34MD+dH/1fQ784/j6cY/iJTQUOhcWr7x9JvoRxT2MZw1T" crossorigin="anonymous">
 	<link rel="stylesheet" href="https://unicons.iconscout.com/release/v2.1.5/css/unicons.css">
-	<link href="{{ url_for('static', filename='css/style.css') }}"" rel="stylesheet" type="text/css">
+	<link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet" type="text/css">
     <title>Settings</title>
 	<script src="https://code.jquery.com/jquery-latest.min.js"></script>
     <script type="text/javascript" src="https://www.gstatic.com/charts/loader.js"></script>
@@ -169,157 +169,134 @@
 
 		return url.protocol === "http:" || url.protocol === "https:";
 	}
+
+	/**
+	 * Wires every 0/1 toggle (checkbox without name) to its hidden number input.
+	 *
+	 * Purpose: the number input (id from data-target) stays the only submit source
+	 * with unchanged id/name, so validateForm() and saveForm keep working. The
+	 * checkbox is only a UI control and has no name, so it is never submitted.
+	 * Parameters: none (reads data-target attributes from the DOM).
+	 * Returns: nothing. Side effects: sets checkbox state from the loaded value
+	 * and writes 1/0 into the number input on every change.
+	 * Safety: no effect on charging logic; it only edits form values before submit.
+	 */
+	function initToggles() {
+		document.querySelectorAll('.s-flag-cb').forEach(function (cb) {
+			var target = document.getElementById(cb.dataset.target);
+			var state = cb.closest('.s-toggle').querySelector('.s-state');
+			// Any non-zero stored value counts as "on"; empty/invalid counts as "off"
+			cb.checked = parseInt(target.value, 10) > 0;
+			state.textContent = cb.checked ? 'On' : 'Off';
+			cb.addEventListener('change', function () {
+				target.value = cb.checked ? 1 : 0;
+				state.textContent = cb.checked ? 'On' : 'Off';
+			});
+		});
+	}
+	// Scripts sit in <head>, so wait for the DOM before looking up the toggles
+	document.addEventListener('DOMContentLoaded', initToggles);
 	</script>
 </head>
 <body onload="loadData()">
-<div class="content">
-	<center>
-	<h2 class="card" style="color:var(--grey)"><div>SETTINGS <a href="/?secret={{secret}}" class="uil uil-home"></a></div></h2>
-	<h3 style="color:var(--green)">{{notice}}</h3>
+<div class="content settings-page">
+	<div class="s-title">SETTINGS <a href="/?secret={{secret}}" class="uil uil-home"></a></div>
+	<h3 class="s-notice">{{notice}}</h3>
 	<form name="settingsForm" method="POST">
-		<table width=90%>
-		  <tr>
-			<td colspan="2"><center><h3 class="card" style="color:#f0f0f0">PV TRACKING</h3></center></td>
-		  </tr>
-		  <tr>
-			<td>Auto on [0|1]</td>
-			<td><input type="number" id="chargemodeauto" name="chargemodeauto" value="{{settings['chargemodeauto']}}" style="width: 100%"></td>
-		  </tr>
-		  <tr>
-			<td>On at SOC [%]</td>
-			<td><input type="number" id="batterystartsoc" name="batterystartsoc" value="{{settings['batterystartsoc']}}" style="width: 100%"></td>
-		  </tr>
-		  <tr>
-			<td colspan="2"><br><center><h3 class="card" style="color:#dbdbdb">HOUSE BATTERY / PV TRACKING</h3></center></td>
-		  </tr>
-		  <tr>
-			<td width="355px">Max consumption [W]</td>
-			<td><input type="number" id="batterymaxconsumption" name="batterymaxconsumption" value="{{settings['batterymaxconsumption']}}" style="width: 100%"></td>
-		  </tr>
-		  <tr>
-			<td>Max charging [W]</td>
-			<td><input type="number" id="batterymaxinput" name="batterymaxinput" value="{{settings['batterymaxinput']}}" style="width: 100%"></td>
-		  </tr>
-		  <tr>
-			<td colspan="2"><br><center><h3 class="card" style="color:#FF7F24">CAR</h3></center></td>
-		  </tr>
-		  <tr>
-			<td>Max phases [n]</td>
-			<td><input type="number" id="chargingphases" name="chargingphases" value="{{settings['chargingphases']}}" style="width: 100%"></td>
-		  </tr>
-		  <tr>
-			<td colspan="2"><br><center><h3 class="card" style="color:#40E0D0">TP-LINK SMART PLUG</h3></center></td>
-		  </tr>
-		  <tr>
-			<td>IP</td>
-			<td><input type="text" id="plugip" name="plugip" value="{{settings['plugip']}}" style="width: 100%"></td>
-		  </tr>
-		  <tr>
-			<td>Enabled [0|1]</td>
-			<td><input type="number" id="plugEnabled" name="plugEnabled" value="{{settings['plugEnabled']}}" style="width: 100%"></td>
-		  </tr>
-		  <tr>
-			<td>Always on [hh:mm]</td>
-			<td><input type="text" id="alwaysPlugstartFrom" name="alwaysPlugstartFrom" value="{{settings['alwaysPlugstartFrom']}}" style="width: 30%"><input type="text" id="alwaysPlugstartTo" name="alwaysPlugstartTo" value="{{settings['alwaysPlugstartTo']}}" style="width: 30%"></td>
-		  </tr>
-		  <tr>
-			<td colspan="2"><br><center><h3 class="card" style="color:#40E0D0">TP-LINK PV CONTROLLED</h3></center></td>
-		  </tr>
-		  <tr>
-			<td>On at [W]</td>
-			<td><input type="number" id="plugonpower" name="plugonpower" value="{{settings['plugonpower']}}" style="width: 100%"></td>
-		  </tr>
-		  <tr>
-			<td>On at SOC [%]</td>
-			<td><input type="number" id="plugstartFromSOC" name="plugstartFromSOC" value="{{settings['plugstartFromSOC']}}" style="width: 100%"></td>
-		  </tr>
-		  <tr>
-			<td>On between [hh:mm]</td>
-			<td><input type="text" id="pvPlugstartFrom" name="pvPlugstartFrom" value="{{settings['pvPlugstartFrom']}}" style="width: 30%"><input type="text" id="pvPlugstartTo" name="pvPlugstartTo" value="{{settings['pvPlugstartTo']}}" style="width: 30%"></td>
-		  </tr>
-		  <tr>
-			<td>Allow battery [0|1]</td>
-			<td><input type="number" id="allowPlugUseBattery" name="allowPlugUseBattery" value="{{settings['allowPlugUseBattery']}}" style="width: 100%"></td>
-		  </tr>
-		  <tr>
-			<td colspan="2"><br><center><h3 class="card" style="color:red">SOLAREDGE</h3></center></td>
-		  </tr>
-		  <tr>
-			<td>IP</td>
-			<td><input type="text" id="seip" name="seip" value="{{settings['seip']}}" style="width: 100%"></td>
-		  </tr>
-		  <tr>
-			<td>Modbus port [n]</td>
-			<td><input type="number" id="seport" name="seport" value="{{settings['seport']}}" style="width: 100%"></td>
-		  </tr>
-		  <tr>
-			<td>PV peak power [W]</td>
-			<td><input type="number" id="pvpeakpower" name="pvpeakpower" value="{{settings['pvpeakpower']}}" style="width: 100%"></td>
-		  </tr>
-		  <tr>
-			<td colspan="2"><br><center><h3 class="card" style="color:var(--green)">WALLBOXES</h3></center></td>
-		  </tr>
-		  <tr>
-			<td>Control enabled [0|1]</td>
-			<td><input type="number" id="controlEnabled" name="controlEnabled" value="{{settings['controlEnabled']}}" style="width: 100%"></td>
-		  </tr>
-		  <tr>
-			<td colspan="2"><br><center><h3 class="card" style="color:var(--blue)">NRGKICK</h3></center></td>
-		  </tr>
-		  <tr>
-			<td>Measurements URL</td>
-			<td><input type="text" id="measurementsurl" name="measurementsurl" value="{{settings['measurementsurl']}}" style="width: 100%"></td>
-		  </tr>
-		  <tr>
-			<td>Settings URL</td>
-			<td><input type="text" id="settingsurl" name="settingsurl" value="{{settings['settingsurl']}}" style="width: 100%"></td>
-		  </tr>
-		  <tr>
-			<td>Password</td>
-			<td><input type="text" id="chargerpassword" name="chargerpassword" value="{{settings['chargerpassword']}}" style="width: 100%"></td>
-		  </tr>
-		  <tr>
-			<td colspan="2"><br><center><h3 class="card" style="color:var(--green)">PULSAR WALLBOX</h3></center></td>
-		  </tr>
-          <tr>
-			<td>MQTT IP</td>
-			<td><input type="text" id="mqttip" name="mqttip" value="{{settings['mqttip']}}" style="width: 100%"></td>
-		  </tr>
-		  <tr>
-			<td>MQTT Topicname</td>
-			<td><input type="text" id="pulsarwallboxtopicname" name="pulsarwallboxtopicname" value="{{settings['pulsarwallboxtopicname']}}" style="width: 100%"></td>
-		  </tr>
-		  <tr>
-			<td colspan="2"><br><center><h3 class="card" style="color:#76EEC6">KEBA P30 WALLBOX</h3></center></td>
-		  </tr>
-          <tr>
-			<td>KEBA P30 IP</td>
-			<td><input type="text" id="kebap30ip" name="kebap30ip" value="{{settings['kebap30ip']}}" style="width: 100%"></td>
-		  </tr>
-		  <tr>
-			<td colspan="2"><br><center><h3 class="card" style="color:#f0f0f0">WEB</h3></center></td>
-		  </tr>
-		  <tr>
-			<td>UI port</td>
-			<td><input type="number" id="webport" name="webport" value="{{settings['webport']}}" style="width: 100%"></td>
-		  </tr>
-		  <tr>
-			<td>Secret</td>
-			<td><input type="text" id="secretkey" name="secretkey" value="{{settings['secretkey']}}" style="width: 50%"></td>
-		  </tr>
-		  <tr>
-			<td>Secret enabled [0|1]</td>
-			<td><input type="number" id="authenticationenabled" name="authenticationenabled" value="{{settings['authenticationenabled']}}" style="width: 100%"></td>
-		  </tr>
-		</table>
-		<br>
-		<input type="submit" onclick="return validateForm()" value="Save settings">
+		<div class="s-grid">
+			<!-- Wallbox cards come first in the HTML (not via CSS order) so they are on top on every screen size -->
+			<div class="s-card">
+				<h3>WALLBOXES</h3>
+				<label class="s-toggle"><span class="s-name">Control enabled</span><span class="s-state"></span>
+					<input type="checkbox" class="s-flag-cb" data-target="controlEnabled"><span class="s-track"></span></label>
+				<input type="number" class="s-flag" id="controlEnabled" name="controlEnabled" value="{{settings['controlEnabled']}}">
+				<div class="s-field"><label>Max phases [n]</label>
+					<input type="number" id="chargingphases" name="chargingphases" value="{{settings['chargingphases']}}"></div>
+			</div>
+			<div class="s-card">
+				<h3>NRGKICK</h3>
+				<div class="s-field"><label>Measurements URL</label>
+					<input type="text" id="measurementsurl" name="measurementsurl" value="{{settings['measurementsurl']}}"></div>
+				<div class="s-field"><label>Settings URL</label>
+					<input type="text" id="settingsurl" name="settingsurl" value="{{settings['settingsurl']}}"></div>
+				<div class="s-field"><label>Password</label>
+					<input type="text" id="chargerpassword" name="chargerpassword" value="{{settings['chargerpassword']}}"></div>
+			</div>
+			<div class="s-card">
+				<h3>PULSAR WALLBOX</h3>
+				<div class="s-field"><label>MQTT IP</label>
+					<input type="text" id="mqttip" name="mqttip" value="{{settings['mqttip']}}"></div>
+				<div class="s-field"><label>MQTT Topicname</label>
+					<input type="text" id="pulsarwallboxtopicname" name="pulsarwallboxtopicname" value="{{settings['pulsarwallboxtopicname']}}"></div>
+			</div>
+			<div class="s-card">
+				<h3>KEBA P30 WALLBOX</h3>
+				<div class="s-field"><label>KEBA P30 IP</label>
+					<input type="text" id="kebap30ip" name="kebap30ip" value="{{settings['kebap30ip']}}"></div>
+			</div>
+			<div class="s-card">
+				<h3>PV TRACKING</h3>
+				<label class="s-toggle"><span class="s-name">Auto on</span><span class="s-state"></span>
+					<input type="checkbox" class="s-flag-cb" data-target="chargemodeauto"><span class="s-track"></span></label>
+				<input type="number" class="s-flag" id="chargemodeauto" name="chargemodeauto" value="{{settings['chargemodeauto']}}">
+				<div class="s-field"><label>On at SOC [%]</label>
+					<input type="number" id="batterystartsoc" name="batterystartsoc" value="{{settings['batterystartsoc']}}"></div>
+			</div>
+			<div class="s-card">
+				<h3>HOUSE BATTERY / PV TRACKING</h3>
+				<div class="s-field"><label>Max consumption [W]</label>
+					<input type="number" id="batterymaxconsumption" name="batterymaxconsumption" value="{{settings['batterymaxconsumption']}}"></div>
+				<div class="s-field"><label>Max charging [W]</label>
+					<input type="number" id="batterymaxinput" name="batterymaxinput" value="{{settings['batterymaxinput']}}"></div>
+			</div>
+			<div class="s-card">
+				<h3>TP-LINK SMART PLUG</h3>
+				<div class="s-field"><label>IP</label>
+					<input type="text" id="plugip" name="plugip" value="{{settings['plugip']}}"></div>
+				<label class="s-toggle"><span class="s-name">Enabled</span><span class="s-state"></span>
+					<input type="checkbox" class="s-flag-cb" data-target="plugEnabled"><span class="s-track"></span></label>
+				<input type="number" class="s-flag" id="plugEnabled" name="plugEnabled" value="{{settings['plugEnabled']}}">
+				<div class="s-field"><label>Always on [hh:mm]</label>
+					<div class="s-two"><input type="text" id="alwaysPlugstartFrom" name="alwaysPlugstartFrom" value="{{settings['alwaysPlugstartFrom']}}"><input type="text" id="alwaysPlugstartTo" name="alwaysPlugstartTo" value="{{settings['alwaysPlugstartTo']}}"></div></div>
+			</div>
+			<div class="s-card">
+				<h3>TP-LINK PV CONTROLLED</h3>
+				<div class="s-field"><label>On at [W]</label>
+					<input type="number" id="plugonpower" name="plugonpower" value="{{settings['plugonpower']}}"></div>
+				<div class="s-field"><label>On at SOC [%]</label>
+					<input type="number" id="plugstartFromSOC" name="plugstartFromSOC" value="{{settings['plugstartFromSOC']}}"></div>
+				<div class="s-field"><label>On between [hh:mm]</label>
+					<div class="s-two"><input type="text" id="pvPlugstartFrom" name="pvPlugstartFrom" value="{{settings['pvPlugstartFrom']}}"><input type="text" id="pvPlugstartTo" name="pvPlugstartTo" value="{{settings['pvPlugstartTo']}}"></div></div>
+				<label class="s-toggle"><span class="s-name">Allow battery</span><span class="s-state"></span>
+					<input type="checkbox" class="s-flag-cb" data-target="allowPlugUseBattery"><span class="s-track"></span></label>
+				<input type="number" class="s-flag" id="allowPlugUseBattery" name="allowPlugUseBattery" value="{{settings['allowPlugUseBattery']}}">
+			</div>
+			<div class="s-card">
+				<h3>SOLAREDGE</h3>
+				<div class="s-field"><label>IP</label>
+					<input type="text" id="seip" name="seip" value="{{settings['seip']}}"></div>
+				<div class="s-field"><label>Modbus port [n]</label>
+					<input type="number" id="seport" name="seport" value="{{settings['seport']}}"></div>
+				<div class="s-field"><label>PV peak power [W]</label>
+					<input type="number" id="pvpeakpower" name="pvpeakpower" value="{{settings['pvpeakpower']}}"></div>
+			</div>
+			<div class="s-card">
+				<h3>WEB</h3>
+				<div class="s-field"><label>UI port</label>
+					<input type="number" id="webport" name="webport" value="{{settings['webport']}}"></div>
+				<div class="s-field"><label>Secret</label>
+					<input type="text" id="secretkey" name="secretkey" value="{{settings['secretkey']}}"></div>
+				<label class="s-toggle"><span class="s-name">Secret enabled</span><span class="s-state"></span>
+					<input type="checkbox" class="s-flag-cb" data-target="authenticationenabled"><span class="s-track"></span></label>
+				<input type="number" class="s-flag" id="authenticationenabled" name="authenticationenabled" value="{{settings['authenticationenabled']}}">
+			</div>
+		</div>
+		<input type="submit" class="s-save" onclick="return validateForm()" value="Save settings">
 	</form>
-	<br><br>
-	<center><h3 class="card" style="color:#f0f0f0">LOG</h3></center>
-	<textarea rows="40" style="width:90%;">{{logfile}}</textarea>
-	</center>
-	<br><br>
+	<div class="s-card s-log">
+		<h3>LOG</h3>
+		<textarea rows="40">{{logfile}}</textarea>
+	</div>
 </div>
 </body>
 </html>

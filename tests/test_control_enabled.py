@@ -318,7 +318,7 @@ def test_settings_form_saves_switch(db, monkeypatch):
     assert chargemanagercommon.getSettings()["controlEnabled"] == 0
     assert chargemanagercommon.WALLBOXMANAGER_SETTINGS_DIRTY is True
     html = response.get_data(as_text=True)
-    assert "WALLBOXES" in html and "Control enabled [0|1]" in html
+    assert "WALLBOXES" in html and "Control enabled" in html
 
     client.post("/settings", data={**form, "controlEnabled": "7"})
     assert chargemanagercommon.getSettings()["controlEnabled"] == 1

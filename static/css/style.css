@@ -166,3 +166,71 @@ mark{
 .uil {
 	font-size: 34px;
 }
+
+/* ==========================================================
+   Settings page (US-7), modern card layout from docs/mockups/ui-mockup.html.
+   Everything is scoped to .settings-page / .s-* so index.html is unaffected.
+   ========================================================== */
+.settings-page {
+	font-size: 16px;
+	max-width: 1100px;
+	margin: 0 auto;
+	padding-top: 16px;
+}
+.settings-page .s-title { font-size: 22px; text-align: center; margin-bottom: 8px; }
+.settings-page .s-notice { font-size: 16px; color: #3ddc97; text-align: center; }
+.settings-page .s-grid { display: grid; grid-template-columns: 1fr; gap: 16px; }
+@media (min-width: 760px) { .settings-page .s-grid { grid-template-columns: 1fr 1fr; } }
+.settings-page .s-card {
+	background: #1e2030;
+	border: 1px solid rgba(255,255,255,0.06);
+	border-radius: 14px;
+	padding: 18px;
+	box-shadow: 0 6px 24px rgba(0,0,0,0.25);
+}
+.settings-page .s-card h3 {
+	font-size: 13px; text-transform: uppercase; letter-spacing: 1px;
+	color: #8a8fa8; margin: 0 0 14px; font-weight: 600;
+}
+.settings-page .s-field { display: grid; gap: 6px; margin-bottom: 12px; }
+.settings-page .s-field > label { font-size: 13px; color: #8a8fa8; margin: 0; }
+.settings-page input[type="text"],
+.settings-page input[type="number"] {
+	width: 100%; min-height: 44px; padding: 0 12px; font: inherit; font-size: 15px;
+	color: #e8e9f0; background: #272a3d; border: 1px solid rgba(255,255,255,0.06);
+	border-radius: 10px; outline: none;
+}
+.settings-page input:focus { border-color: #5b9cff; box-shadow: 0 0 0 3px rgba(91,156,255,.2); }
+.settings-page .s-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+/* 0/1 number inputs stay in the form as the submit source (id/name unchanged) but are
+   hidden; the toggle checkbox next to them drives their value via JS. */
+.settings-page input.s-flag { display: none; }
+.settings-page .s-toggle {
+	display: flex; align-items: center; justify-content: space-between; gap: 12px;
+	min-height: 44px; margin-bottom: 12px; padding: 0 12px; cursor: pointer;
+	background: #272a3d; border: 1px solid rgba(255,255,255,0.06); border-radius: 10px;
+}
+.settings-page .s-toggle .s-name { font-size: 14px; color: #e8e9f0; flex: 1; }
+.settings-page .s-toggle .s-state { font-size: 13px; color: #8a8fa8; min-width: 28px; text-align: right; }
+/* Global style.css hides all checkboxes off-screen; the label still toggles them on click */
+.settings-page .s-track {
+	position: relative; width: 44px; height: 24px; border-radius: 999px;
+	background: #3a3d52; transition: background .2s; flex-shrink: 0;
+}
+.settings-page .s-track::after {
+	content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px;
+	border-radius: 50%; background: #fff; transition: transform .2s;
+}
+.settings-page .s-flag-cb:checked + .s-track { background: linear-gradient(135deg, #2f7cff, #1fb6a6); }
+.settings-page .s-flag-cb:checked + .s-track::after { transform: translateX(20px); }
+.settings-page .s-save {
+	display: block; width: 100%; margin: 20px 0; min-height: 44px; border: 0; border-radius: 10px;
+	font: inherit; font-size: 16px; font-weight: 600; color: #fff; cursor: pointer;
+	background: linear-gradient(135deg, #2f7cff, #1fb6a6);
+}
+.settings-page .s-log textarea {
+	width: 100%; min-height: 220px; padding: 12px; resize: vertical; color: #8a8fa8;
+	background: #272a3d; border: 1px solid rgba(255,255,255,0.06); border-radius: 10px;
+	font: 13px ui-monospace, Consolas, monospace;
+}
+.settings-page .s-log { margin-bottom: 30px; }

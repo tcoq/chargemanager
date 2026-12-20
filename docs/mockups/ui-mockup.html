@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chargemanager – UI-Mockup</title>
+<!-- Static mockup: no external CDN, no Jinja. Sample values only. Not wired to the app. -->
+<style>
+  :root {
+    --bg: #14151c;
+    --surface: #1e2030;
+    --surface-2: #272a3d;
+    --border: rgba(255,255,255,0.06);
+    --text: #e8e9f0;
+    --muted: #8a8fa8;
+    --pv: #3ddc97;
+    --house: #5b9cff;
+    --car: #ffb547;
+    --grid: #ff6b7a;
+    --radius: 14px;
+    --shadow: 0 6px 24px rgba(0,0,0,0.25);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: 16px; line-height: 1.5;
+  }
+  header {
+    position: sticky; top: 0; z-index: 10;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 20px; background: rgba(20,21,28,0.9); backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--border);
+  }
+  .brand { font-weight: 700; letter-spacing: .3px; display: flex; align-items: center; gap: 10px; }
+  .brand .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--pv); box-shadow: 0 0 10px var(--pv); }
+  .nav { display: flex; gap: 6px; background: var(--surface); padding: 4px; border-radius: 10px; }
+  .nav button {
+    border: 0; background: transparent; color: var(--muted); padding: 8px 14px;
+    border-radius: 8px; font: inherit; cursor: pointer; min-height: 40px;
+  }
+  .nav button.active { background: var(--surface-2); color: var(--text); }
+
+  main { max-width: 1100px; margin: 0 auto; padding: 20px; }
+  .view { display: none; }
+  .view.active { display: block; }
+
+  .card {
+    background: var(--surface); border-radius: var(--radius); padding: 18px;
+    box-shadow: var(--shadow); border: 1px solid var(--border);
+  }
+  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin: 0 0 12px; font-weight: 600; }
+
+  /* Dashboard */
+  .hero { display: grid; grid-template-columns: 1fr; gap: 16px; margin-bottom: 16px; }
+  @media (min-width: 800px) { .hero { grid-template-columns: 2fr 1fr; } }
+
+  .kpis { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  @media (min-width: 640px) { .kpis { grid-template-columns: repeat(4, 1fr); } }
+  .kpi { background: var(--surface); border-radius: var(--radius); padding: 14px; border: 1px solid var(--border); }
+  .kpi .label { color: var(--muted); font-size: 13px; display: flex; align-items: center; gap: 6px; }
+  .kpi .value { font-size: 28px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .kpi .value small { font-size: 14px; color: var(--muted); font-weight: 500; margin-left: 2px; }
+  .kpi .bar { height: 4px; border-radius: 2px; background: var(--surface-2); margin-top: 10px; overflow: hidden; }
+  .kpi .bar span { display: block; height: 100%; border-radius: 2px; }
+  .swatch { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+
+  .modes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  @media (min-width: 640px) { .modes { grid-template-columns: repeat(4, 1fr); } }
+  .mode {
+    border: 1px solid var(--border); background: var(--surface-2); color: var(--muted);
+    border-radius: 12px; padding: 14px 10px; min-height: 84px; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+    font: inherit; transition: all .2s;
+  }
+  .mode .ico { font-size: 22px; }
+  .mode.active { background: linear-gradient(135deg, #2f7cff, #1fb6a6); color: #fff; border-color: transparent; box-shadow: 0 6px 18px rgba(47,124,255,.35); }
+  .mode:focus-visible { outline: 2px solid var(--house); outline-offset: 2px; }
+
+  .chart-wrap { position: relative; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin-top: 8px; }
+  .legend i { display: inline-block; width: 12px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
+
+  .status-list { display: grid; gap: 10px; }
+  .row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); }
+  .row:last-child { border-bottom: 0; }
+  .row .k { color: var(--muted); font-size: 14px; }
+  .row .v { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .pill { font-size: 12px; padding: 3px 10px; border-radius: 999px; background: rgba(61,220,151,.15); color: var(--pv); font-weight: 600; }
+  .pill.warn { background: rgba(255,181,71,.15); color: var(--car); }
+  .pill.off { background: rgba(138,143,168,.18); color: var(--muted); }
+
+  .disabled-note {
+    display: none; margin-bottom: 16px; padding: 12px 16px; border-radius: 12px;
+    background: rgba(255,107,122,.12); color: #ffb3bb; border: 1px solid rgba(255,107,122,.3);
+  }
+
+  /* Settings */
+  .settings-grid { display: grid; grid-template-columns: 1fr; gap: 16px; }
+  @media (min-width: 760px) { .settings-grid { grid-template-columns: 1fr 1fr; } }
+  .card .sec-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .card .sec-head .badge { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: var(--surface-2); font-size: 14px; }
+  .card .sec-head h3 { margin: 0; font-size: 16px; font-weight: 700; }
+  .field { display: grid; gap: 6px; margin-bottom: 12px; }
+  .field label { font-size: 13px; color: var(--muted); }
+  .field .input {
+    display: flex; align-items: center; background: var(--surface-2); border: 1px solid var(--border);
+    border-radius: 10px; min-height: 44px; padding: 0 12px;
+  }
+  .field input {
+    flex: 1; background: transparent; border: 0; color: var(--text); font: inherit; outline: none; min-width: 0;
+  }
+  .field .unit { color: var(--muted); font-size: 13px; margin-left: 8px; }
+  .field .input:focus-within { border-color: var(--house); box-shadow: 0 0 0 3px rgba(91,156,255,.2); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+  /* Toggle slider for 0/1 settings */
+  .toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px;
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 0 12px; margin-bottom: 12px; cursor: pointer; }
+  .toggle .name { font-size: 14px; color: var(--text); }
+  .toggle .state { font-size: 13px; color: var(--muted); min-width: 28px; text-align: right; }
+  .toggle input { position: absolute; opacity: 0; width: 0; height: 0; }
+  .track { position: relative; width: 44px; height: 24px; border-radius: 999px; background: #3a3d52; transition: background .2s; flex-shrink: 0; }
+  .track::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform .2s; }
+  .toggle input:checked + .track { background: linear-gradient(135deg, #2f7cff, #1fb6a6); }
+  .toggle input:checked + .track::after { transform: translateX(20px); }
+  .toggle input:focus-visible + .track { outline: 2px solid var(--house); outline-offset: 2px; }
+
+  textarea.log {
+    width: 100%; min-height: 220px; background: var(--surface-2); color: var(--muted); border: 1px solid var(--border);
+    border-radius: 10px; padding: 12px; font: 13px ui-monospace, Consolas, monospace; resize: vertical;
+  }
+
+  .savebar {
+    position: sticky; bottom: 16px; margin-top: 20px; display: flex; justify-content: space-between; align-items: center;
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 14px; padding: 12px 16px; box-shadow: var(--shadow);
+  }
+  .savebar .hint { color: var(--muted); font-size: 14px; }
+  .btn { border: 0; border-radius: 10px; padding: 12px 20px; min-height: 44px; font: inherit; font-weight: 600; cursor: pointer;
+    background: linear-gradient(135deg, #2f7cff, #1fb6a6); color: #fff; }
+  .btn.ghost { background: transparent; color: var(--muted); border: 1px solid var(--border); }
+  .section-gap { margin-top: 16px; }
+  /* Wallbox settings are shown first (order -1 puts them before the other cards in the grid) */
+  .wallbox { order: -1; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand"><span class="dot"></span>Chargemanager</div>
+  <nav class="nav">
+    <button class="active" data-view="dash">Dashboard</button>
+    <button data-view="settings">Einstellungen</button>
+  </nav>
+</header>
+
+<main>
+
+  <!-- ============ DASHBOARD ============ -->
+  <section class="view active" id="dash">
+
+    <div class="disabled-note" id="disabledNote">Ladesteuerung ist in den Einstellungen deaktiviert.</div>
+
+    <div class="hero">
+      <div class="card chart-wrap">
+        <h2>Leistungsverlauf heute</h2>
+        <svg viewBox="0 0 600 220" width="100%" height="220" preserveAspectRatio="none" aria-label="Diagramm Leistung">
+          <defs>
+            <linearGradient id="gPv" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#3ddc97" stop-opacity=".35"/><stop offset="1" stop-color="#3ddc97" stop-opacity="0"/></linearGradient>
+          </defs>
+          <g stroke="rgba(255,255,255,0.06)" stroke-width="1">
+            <line x1="0" y1="44" x2="600" y2="44"/><line x1="0" y1="110" x2="600" y2="110"/><line x1="0" y1="176" x2="600" y2="176"/>
+          </g>
+          <path d="M0,200 L60,195 L120,170 L180,120 L240,70 L300,40 L360,34 L420,52 L480,96 L540,150 L600,190 L600,220 L0,220 Z" fill="url(#gPv)"/>
+          <path d="M0,200 L60,195 L120,170 L180,120 L240,70 L300,40 L360,34 L420,52 L480,96 L540,150 L600,190" fill="none" stroke="#3ddc97" stroke-width="3" stroke-linejoin="round"/>
+          <path d="M0,150 L100,148 L200,140 L300,132 L400,128 L500,140 L600,150" fill="none" stroke="#ff6b7a" stroke-width="2.5" stroke-linejoin="round"/>
+          <path d="M240,190 L300,150 L360,150 L420,176 L480,190 L540,200" fill="none" stroke="#ffb547" stroke-width="3" stroke-linejoin="round"/>
+          <g fill="#8a8fa8" font-size="11">
+            <text x="0" y="216">06:00</text><text x="270" y="216">12:00</text><text x="560" y="216">18:00</text>
+          </g>
+        </svg>
+        <div class="legend">
+          <span><i style="background:#3ddc97"></i>Produktion</span>
+          <span><i style="background:#ff6b7a"></i>Verbrauch</span>
+          <span><i style="background:#ffb547"></i>Laden</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Wallbox &amp; Modus</h2>
+        <div class="modes" role="radiogroup" aria-label="Lademodus">
+          <button class="mode" role="radio" aria-checked="false"><span class="ico">⏸</span>Aus</button>
+          <button class="mode" role="radio" aria-checked="false"><span class="ico">🐢</span>Langsam</button>
+          <button class="mode" role="radio" aria-checked="false"><span class="ico">⚡</span>Schnell</button>
+          <button class="mode active" role="radio" aria-checked="true"><span class="ico">☀</span>PV-Überschuss</button>
+        </div>
+        <div class="status-list" style="margin-top:16px">
+          <div class="row"><span class="k">Verbunden mit</span><span class="v">NRGkick Gen2 <span class="pill">Verbunden</span></span></div>
+          <div class="row"><span class="k">Ladeleistung</span><span class="v">3 420 W</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="kpis">
+      <div class="kpi">
+        <div class="label"><span class="swatch" style="background:var(--pv)"></span>Produktion</div>
+        <div class="value">4,8<small>kW</small></div>
+        <div class="bar"><span style="width:72%;background:var(--pv)"></span></div>
+      </div>
+      <div class="kpi">
+        <div class="label"><span class="swatch" style="background:var(--grid)"></span>Verbrauch</div>
+        <div class="value">1,4<small>kW</small></div>
+        <div class="bar"><span style="width:28%;background:var(--grid)"></span></div>
+      </div>
+      <div class="kpi">
+        <div class="label"><span class="swatch" style="background:var(--car)"></span>Laden</div>
+        <div class="value">3,4<small>kW</small></div>
+        <div class="bar"><span style="width:58%;background:var(--car)"></span></div>
+      </div>
+      <div class="kpi">
+        <div class="label"><span class="swatch" style="background:var(--house)"></span>Batterie</div>
+        <div class="value">82<small>%</small></div>
+        <div class="bar"><span style="width:82%;background:var(--house)"></span></div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <h2>Netz &amp; System</h2>
+      <div class="status-list">
+        <div class="row"><span class="k">Netz</span><span class="v">−0,9 kW <span class="pill">Einspeisung</span></span></div>
+        <div class="row"><span class="k">Batterie-Leistung</span><span class="v">+0,2 kW</span></div>
+        <div class="row"><span class="k">Temperatur</span><span class="v">38 °C</span></div>
+        <div class="row"><span class="k">Wechselrichter</span><span class="pill">Produktion</span></div>
+        <div class="row"><span class="k">Smart Plug</span><span class="pill off">Aus</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ SETTINGS ============ -->
+  <section class="view" id="settings">
+    <div class="settings-grid">
+
+      <div class="card">
+        <div class="sec-head"><span class="badge">☀</span><h3>PV-Tracking</h3></div>
+        <label class="toggle"><span class="name">Auto an</span><span class="state">An</span><input type="checkbox" checked><span class="track"></span></label>
+        <div class="field"><label for="s1">Einschalten ab SOC</label>
+          <div class="input"><input id="s1" type="number" value="80"><span class="unit">%</span></div></div>
+      </div>
+
+      <div class="card">
+        <div class="sec-head"><span class="badge">🔋</span><h3>Hausbatterie / PV-Tracking</h3></div>
+        <div class="field"><label for="s2">Max. Verbrauch</label>
+          <div class="input"><input id="s2" type="number" value="400"><span class="unit">W</span></div></div>
+        <div class="field"><label for="s3">Max. Laden</label>
+          <div class="input"><input id="s3" type="number" value="2000"><span class="unit">W</span></div></div>
+      </div>
+
+      <div class="card">
+        <div class="sec-head"><span class="badge">🔌</span><h3>TP-Link Smart Plug</h3></div>
+        <div class="field"><label for="s4">IP</label>
+          <div class="input"><input id="s4" type="text" value="192.168.x.x"></div></div>
+        <label class="toggle"><span class="name">Aktiviert</span><span class="state">Aus</span><input type="checkbox"><span class="track"></span></label>
+        <div class="field"><label>Immer an zwischen</label>
+          <div class="two">
+            <div class="input"><input type="text" value="00:00" aria-label="Von"></div>
+            <div class="input"><input type="text" value="00:00" aria-label="Bis"></div>
+          </div></div>
+      </div>
+
+      <div class="card">
+        <div class="sec-head"><span class="badge">☀</span><h3>TP-Link PV-gesteuert</h3></div>
+        <div class="field"><label for="s5">Einschalten ab</label>
+          <div class="input"><input id="s5" type="number" value="1500"><span class="unit">W</span></div></div>
+        <div class="field"><label for="s6">Einschalten ab SOC</label>
+          <div class="input"><input id="s6" type="number" value="70"><span class="unit">%</span></div></div>
+        <div class="field"><label>Zwischen</label>
+          <div class="two">
+            <div class="input"><input type="text" value="10:00" aria-label="Von"></div>
+            <div class="input"><input type="text" value="16:00" aria-label="Bis"></div>
+          </div></div>
+        <label class="toggle"><span class="name">Batterie erlauben</span><span class="state">Aus</span><input type="checkbox"><span class="track"></span></label>
+      </div>
+
+      <div class="card">
+        <div class="sec-head"><span class="badge">🔆</span><h3>SolarEdge</h3></div>
+        <div class="two">
+          <div class="field"><label for="s7">IP</label>
+            <div class="input"><input id="s7" type="text" value="192.168.x.x"></div></div>
+          <div class="field"><label for="s8">Modbus-Port</label>
+            <div class="input"><input id="s8" type="number" value="502"></div></div>
+        </div>
+        <div class="field"><label for="s9">PV-Spitzenleistung</label>
+          <div class="input"><input id="s9" type="number" value="6000"><span class="unit">W</span></div></div>
+      </div>
+
+      <div class="card wallbox">
+        <div class="sec-head"><span class="badge">⚡</span><h3>Wallboxen</h3></div>
+        <label class="toggle"><span class="name">Steuerung aktiv</span><span class="state">An</span><input type="checkbox" checked><span class="track"></span></label>
+      </div>
+
+      <div class="card wallbox">
+        <div class="sec-head"><span class="badge">🟦</span><h3>NRGkick</h3></div>
+        <div class="field"><label for="s10">Messwerte-URL</label>
+          <div class="input"><input id="s10" type="text" value=""></div></div>
+        <div class="field"><label for="s11">Einstellungen-URL</label>
+          <div class="input"><input id="s11" type="text" value=""></div></div>
+        <div class="field"><label for="s12">Passwort</label>
+          <div class="input"><input id="s12" type="password" value="example"></div></div>
+      </div>
+
+      <div class="card wallbox">
+        <div class="sec-head"><span class="badge">🟢</span><h3>Pulsar Wallbox</h3></div>
+        <div class="field"><label for="s13">MQTT-IP</label>
+          <div class="input"><input id="s13" type="text" value=""></div></div>
+        <div class="field"><label for="s14">MQTT-Topicname</label>
+          <div class="input"><input id="s14" type="text" value=""></div></div>
+      </div>
+
+      <div class="card wallbox">
+        <div class="sec-head"><span class="badge">🟢</span><h3>KEBA P30 Wallbox</h3></div>
+        <div class="field"><label for="s15">KEBA P30 IP</label>
+          <div class="input"><input id="s15" type="text" value=""></div></div>
+      </div>
+
+      <div class="card">
+        <div class="sec-head"><span class="badge">🌐</span><h3>Web</h3></div>
+        <div class="field"><label for="s16">UI-Port</label>
+          <div class="input"><input id="s16" type="number" value="5000"></div></div>
+        <div class="field"><label for="s17">Secret</label>
+          <div class="input"><input id="s17" type="text" value=""></div></div>
+        <label class="toggle"><span class="name">Secret aktiviert</span><span class="state">Aus</span><input type="checkbox"><span class="track"></span></label>
+      </div>
+
+    </div>
+
+    <div class="card section-gap">
+      <div class="sec-head"><span class="badge">📜</span><h3>Log</h3></div>
+      <textarea class="log" readonly>Beispiel-Logeinträge (werden in der App aus der Logdatei geladen)</textarea>
+    </div>
+
+    <div class="savebar">
+      <span class="hint">Ungespeicherte Änderungen</span>
+      <div style="display:flex;gap:8px">
+        <button class="btn ghost">Verwerfen</button>
+        <button class="btn">Speichern</button>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<script>
+  // Mockup-only interactions: view switch, mode selection and toggle labels. No backend calls.
+  document.querySelectorAll('.nav button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.nav button').forEach(b => b.classList.toggle('active', b === btn));
+      document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === btn.dataset.view));
+    });
+  });
+  document.querySelectorAll('.mode').forEach(m => {
+    m.addEventListener('click', () => {
+      document.querySelectorAll('.mode').forEach(x => { x.classList.remove('active'); x.setAttribute('aria-checked', 'false'); });
+      m.classList.add('active'); m.setAttribute('aria-checked', 'true');
+    });
+  });
+  document.querySelectorAll('.toggle input').forEach(cb => {
+    const state = cb.closest('.toggle').querySelector('.state');
+    const update = () => { state.textContent = cb.checked ? 'An' : 'Aus'; };
+    cb.addEventListener('change', update);
+    update();
+  });
+</script>
+</body>
+</html>

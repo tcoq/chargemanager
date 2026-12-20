@@ -90,3 +90,34 @@ Verworfen: Die Umsetzung (Commits 5e333bd bis 6b2a1ab) wurde mit dem Commit „U
 - Tests (`tests/test_control_enabled.py`, FakeWallbox, Controller-Klassen per monkeypatch in `wallboxmanager` ersetzt, `time.sleep` wirft nach 1 Zyklus): 0 -> `setCharging`/`readData` 0 Aufrufe in FakeWallbox, kein Chargemode-Wechsel; 1 -> unverändert (setCharging wird aufgerufen); Umschalten 1->0 stoppt laufende Ladung nicht (kein `setCharging(…, False)`); Migration: alte settings-Tabelle ohne Spalte -> nach `initSettingsTable` Wert 1; `chargemanager` bei 0 schreibt nichts in `controls`; Frontend-Render bei 0 enthält den Text.
 - Risiken: (1) Stale `wallboxes`-Zeile (connected/ischarging) würde `isAnyWallboxConnected`, `getActiveWallboxId`, SmartPlug (`isWallboxCharging`) und Startseite fehlleiten -> beim Übergang nullen. (2) OFFLINE-Zähler (3 Fehlversuche -> DISABLED) darf bei 0 nicht laufen -> `continue` vor der Schleife, Zähler reset. (3) Beim Wiedereinschalten mit laufender Ladung und Modus DISABLED stoppt die Regelung diese Ladung (bestehendes Verhalten) -> im Test dokumentieren. (4) Ladung läuft bei 0 unregelt weiter, Strom evtl. hoch (Owner-Entscheidung, Max-Strom-Grenzen hardwareseitig/Wallbox). (5) Mutual-Exclusion-Lock bleibt sonst hängen -> beim Übergang entsperren. (6) Controller-Konstruktion/Dirty-Flags der Controller bleiben unberührt (kein Netzwerk im Konstruktor prüfen/ändern).
 - Dateien: `src/chargemanagercommon.py`, `src/frontend.py`, `src/wallboxmanager.py`, `src/chargemanager.py`, `templates/index.html`, `templates/settings.html`, `tests/test_control_enabled.py` (+ ggf. `tests/fakes.py` um Zähler für Aufrufe).
+
+### US-7: Einstellungsseite nach Mockup umbauen   [✅ fertig]
+**Als** Nutzer **möchte ich** die Einstellungen in thematischen Karten sehen, mit den Wallbox-Einstellungen ganz oben und 0/1-Werten als Schalter, **damit** ich Werte schneller finde und nicht mit 0/1 hantieren muss.
+
+Vorlage: `docs/mockups/ui-mockup.html` (Abschnitt Einstellungen).
+
+**Fertig, wenn:**
+- [ ] Die Einstellungsseite gruppiert die Felder in Karten pro Thema (PV-Tracking, Hausbatterie, Smart Plug, PV-gesteuerter Plug, SolarEdge, Wallboxen, NRGkick, Pulsar, KEBA, Web) und enthält den Log-Bereich unten.
+- [ ] Die Karten Wallboxen, NRGkick, Pulsar und KEBA stehen oben.
+- [ ] Alle 0/1-Felder (`plugEnabled`, `allowPlugUseBattery`, `controlEnabled`, `authenticationenabled`, `chargemodeauto`) sind Schalter. Beim Speichern kommen weiterhin `0`/`1` an `saveForm` an; Speicherlogik und Validierung bleiben unverändert.
+- [ ] Alle bestehenden Felder bleiben erhalten; Feld-`id`/`name` bleiben gleich, damit Speichern und `validateForm()` unverändert funktionieren.
+- [ ] Keine Änderung an Lade-Logik, Sicherheitsgrenzen oder Python-Code; `pytest` bleibt grün.
+- [ ] Kein neues Framework und keine neue Abhängigkeit (reines HTML/CSS, Stil wie im Mockup).
+
+**Offen:**
+- Das Mockup entfernt das Feld „Max. Phasen“ (`chargingphases`). Die Phasenzahl wird aber in der Mindestleistung genutzt (siehe US-4). Entfernen wir das Feld nur aus der Oberfläche, oder bleibt es erhalten? Bis zur Entscheidung bleibt es in der Oberfläche.
+- Die Startseite-Zeile „Verbunden mit“ (Wallbox-Name) gehört nicht zu dieser Story. Falls gewünscht, als eigene Story.
+
+**Architektur (architect):**
+- Reine Template-/CSS-Änderung. Python, `saveForm`, Feld-`id`/`name` und `validateForm()` bleiben unverändert.
+- 0/1-Schalter: Das bestehende `<input type="number">` bleibt Quelle für den Submit und wird per CSS ausgeblendet. Daneben eine Checkbox ohne `name`, die das Zahlenfeld per JS auf 0/1 setzt. Kein `type="hidden"` und keine Checkbox mit `name` (sonst bricht `validateForm()` bzw. `saveForm`, und `controlEnabled` ließe sich nie auf 0 setzen).
+- Wallbox-Karten (Wallboxen, NRGkick, Pulsar, KEBA) im HTML nach oben verschieben, nicht per CSS `order`. Alle Felder bleiben in einem `<form name="settingsForm">`.
+- Jinja-Werte (`value="{{settings[...]}}"`) unverändert übernehmen. Log-`<textarea>` bleibt außerhalb des Formulars.
+- Der doppelte Anführungszeichen-Fehler im `style.css`-Link wird mitkorrigiert.
+- Bestehende falsch geschriebene IDs in `validateForm()` (`plugenabled`, `plugstartfromsoc`) bleiben unangetastet, werden aber im Abnahmebericht erwähnt.
+- Test: pytest mit Flask-Testclient. `GET /settings` enthält alle `name`-Felder aus `saveForm`; POST mit Toggle-Werten 0/1 wird gespeichert.
+- `chargingphases` bleibt in der Oberfläche (`saveForm` liest es hart, und es begrenzt die Phasen der Wallbox-Controller).
+
+**Hinweise für den PO:** `developer` mit Story-Nr. US-7; `tester` danach.
+
+**Dateien:** `templates/settings.html`, `static/css/style.css`.
