@@ -133,6 +133,9 @@
 			document.getElementById("fastcharging").style.display = "none";
 			document.getElementById("disabledcharginglabel").style.backgroundImage = 'linear-gradient(298deg, var(--dark-blue), var(--red))';
 			document.getElementById("disabledcharginglabel").innerHTML = "<i class='uil uil-moon'></i>Charge control disabled in settings";
+			// Three times the normal button width (190px), so the whole message fits on one button.
+			// Only set in this state; the normal buttons keep their size.
+			document.getElementById("disabledcharginglabel").style.width = "570px";
 		}
 		else if (nrgKickConnectedStatus == 1) {
 			document.getElementById("trackedcharginglabel").style.display = "block";
