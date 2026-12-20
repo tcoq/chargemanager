@@ -2,7 +2,6 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
 	<link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.3.1/css/bootstrap.min.css" integrity="sha384-ggOyR0iXCbMQv3Xipma34MD+dH/1fQ784/j6cY/iJTQUOhcWr7x9JvoRxT2MZw1T" crossorigin="anonymous">
 	<link rel="stylesheet" href="https://unicons.iconscout.com/release/v2.1.5/css/unicons.css">
 	<link href="{{ url_for('static', filename='css/style.css') }}"" rel="stylesheet" type="text/css">
@@ -23,13 +22,13 @@
 	  
 		chartType = "LineChart";
 		containerId = "chart_div";
-		// Smaller chart on phones: the desktop size (500px, 30px labels) does not fit a 390px screen.
-		var isMobile = window.innerWidth < 600;
 		var options = {
 		interpolateNulls: true,
-		// On phones the plot gets an explicit area; 'auto' left large empty margins and squashed the lines.
-		chartArea: isMobile ? { left: 48, top: 12, width: '86%', height: '76%' } : { height: 'auto', width: 'auto' },
-		height: isMobile ? 420 : 500,
+		chartArea: {
+			height: 'auto',
+			width: 'auto'
+		},
+		height:500,
 		width:'100%',
 		lineWidth: 4,
 		series: {
@@ -40,15 +39,15 @@
 		hAxis: {
 		  title: '',
 		  format: 'HH:mm',
-		  titleTextStyle:{color: '#ffffff',fontSize: isMobile ? 14 : 30},
-		  textStyle:{color: '#ffffff', fontSize: isMobile ? 14 : 30},
+		  titleTextStyle:{color: '#ffffff',fontSize: 30},
+		  textStyle:{color: '#ffffff', fontSize: 30},
 		  gridlines: { color: 'transparent'},
 		},
 		vAxis: {
 		  title: 'Watt',
 		  format: '0',
-		  titleTextStyle:{color: '#ffffff',fontSize: isMobile ? 14 : 30},
-		  textStyle:{color: '#ffffff', fontSize: isMobile ? 14 : 30}
+		  titleTextStyle:{color: '#ffffff',fontSize: 30},
+		  textStyle:{color: '#ffffff', fontSize: 30}
 		},
 		legend: {position: 'none'},
         backgroundColor: '#1e1e2f'
@@ -179,7 +178,7 @@
 </head>
 <body onload="loadText()">
 <div class="content">
-	<center class="phone-tight">
+	<center>
 	<h2 class="card" style="color:var(--grey);font-size:36px"><div>CHARGEMANAGER <a href="/settings?secret={{secret}}" class="uil uil-setting"></a></div></h2>
 	<div id="chart_div"></div>
 	<br>
@@ -194,7 +193,6 @@
 		<label class="for-checkbox-tools" for="trackedcharging" id="trackedcharginglabel"><i class="uil uil-sun"></i>Tracked</label>
 	</form>
 	<br><br>
-	<div class="stats">
 	<div id="production" style="color:#1c91c0;">Production: {{row[1]}} Watt</div>
 	<div id="consumption" style="color:#e2431e;">Consumption: {{row[2]}} Watt</div>
 	<div id="charging" style="color:#FE9A2E;">Charging: {{wallboxes[1]}} Watt</div>
@@ -204,7 +202,6 @@
     <div>Battery SOC / SOH: {{row[6]}} % / {{row[7]}} %</div>
 	<div>Temperature: {{row[5]}} C</div>
 	<div id="inverterstatus">-</div>
-	</div>
 	</center>
 </div>
 </body>
