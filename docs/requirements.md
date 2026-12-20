@@ -124,7 +124,7 @@ Vorlage: `docs/mockups/ui-mockup.html` (Abschnitt Einstellungen).
 
 **Nachtrag (Farben der Überschriften, direkt umgesetzt):** WALLBOXES, NRGKICK, PULSAR WALLBOX und KEBA P30 WALLBOX grün; TP-LINK SMART PLUG und TP-LINK PV CONTROLLED blau; SOLAREDGE rot. Farben wie im Mockup.
 
-### US-8: Startseite nach Mockup umbauen   [offen]
+### US-8: Startseite nach Mockup umbauen   [✅ fertig]
 **Als** Nutzer **möchte ich** auf der Startseite die Werte und Lademodi übersichtlich in Karten sehen, **damit** ich den Ladezustand schneller erfasse.
 
 Vorlage: `docs/mockups/ui-mockup.html` (Abschnitt Dashboard), nur mit Daten, die die Startseite heute schon hat.
