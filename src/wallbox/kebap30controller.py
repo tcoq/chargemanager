@@ -19,6 +19,16 @@ class Kebap30Controller(WallboxBase):
     UDP_PORT = 7090
 
     def __init__(self):
+        """
+        Initialise the controller state.
+
+        Parameters: none (settings come from chargemanagercommon).
+        Side effects: reads settings (IP, phases); no network access.
+        Safety: _last_is_charging starts as False (was True). Without a readable status
+        register there is no proof of charging, and a True start value made a box without
+        a vehicle look like it was charging (phantom charging, wrong auto-switch to SLOW).
+        _status_read_failed tracks the status register error state to log only on change.
+        """
         self.ip_address = None
         self.max_phases = 2
         self.retryCount = 0
@@ -26,7 +36,9 @@ class Kebap30Controller(WallboxBase):
         self.locked = False
         self.last_set_limit_a = 0
         self.available = 0
-        self._last_is_charging = True
+        # Start as "not charging": without a readable status register there is no proof of charging.
+        self._last_is_charging = False
+        self._status_read_failed = False
         self.last_data = self._get_empty_data()
         self.low_power_count = 0
         self.last_valid_power = 0
@@ -60,6 +72,10 @@ class Kebap30Controller(WallboxBase):
     def _handle_offline(self):
         """Reset internal state when connection is lost. Cable is considered pulled."""
         self.available = 0
+        # Forget stale values: a remembered power or charging flag would make the box look
+        # like it is charging after reconnect (the smoothing would turn 0 W into 700 W).
+        self.last_valid_power = 0
+        self._last_is_charging = False
         self._session_active = False
         self._charging_requested = False
         self.last_data.update({
@@ -71,6 +87,18 @@ class Kebap30Controller(WallboxBase):
         Fetches telemetry from the wallbox.
         NOTE: Modbus registers may be locked/empty if the user has not
         authenticated via RFID or if the vehicle is not yet handshake-ready.
+
+        Returns the telemetry dict (chargingpower [W], phases, ischarging, isconnected, ...).
+        Side effects: opens/closes a Modbus TCP connection (port 502), sleeps 0.8 s per
+        register, updates the internal charging state, logs a warning when the status
+        register read starts/stops failing.
+
+        Changes (US-12): the state is read from register 1000 (count=2, 32 bit), because the
+        box does not answer on odd addresses. Only measured power decides "charging"; the
+        estimate is a display value for state 3 only. A failed status read means "not
+        charging". State 1 (no vehicle) forces 0 W and clears the smoothed power, and a
+        failed power read clears it too, so stale values never fake a charge.
+        Safety: current limits (6-32 A) are enforced in setCharging and untouched here.
         """
         self.readSettings()
         client = ModbusTcpClient(self.ip_address, port=502, timeout=3)
@@ -83,18 +111,29 @@ class Kebap30Controller(WallboxBase):
                 self.available = 1
                 self.last_data["isconnected"] = 1
 
-                # Fetch Charge State (Register 1001).
+                # Fetch Charge State (Register 1000, 32 bit, read with count=2 like the power register).
+                # The box does not answer on odd addresses such as 1001 (13 s timeout per read), so the
+                # state must be read from the even address 1000 as a 32-bit value.
                 # NOTE: pymodbus >= 3.10 expects "device_id"; the old "slave" keyword raises a TypeError
                 # (which the except below would silently swallow, so no register value would ever arrive).
                 # Individual try blocks are used because certain firmware versions
                 # or lack of RFID auth can cause register read errors.
+                status_ok = False
                 try:
-                    res_s = client.read_holding_registers(1001, count=1, device_id=self.UNIT_ID)
+                    res_s = client.read_holding_registers(1000, count=2, device_id=self.UNIT_ID)
                     time.sleep(0.8)
                     if res_s and not res_s.isError():
-                        keba_state = res_s.registers[0]
+                        keba_state = (res_s.registers[0] << 16) | res_s.registers[1]
+                        status_ok = True
                 except Exception:
-                    log.debug("KEBA: Status register 1001 inaccessible (possibly locked by RFID)")
+                    log.debug("KEBA: Status register 1000 inaccessible (possibly locked by RFID)")
+                # Warn only when the failure state changes, otherwise every poll would flood the log.
+                # A failed read leaves keba_state at 0, i.e. "not charging".
+                if not status_ok and not self._status_read_failed:
+                    log.warning("KEBA: Status register 1000 could not be read, treating state as not charging")
+                elif status_ok and self._status_read_failed:
+                    log.warning("KEBA: Status register 1000 readable again")
+                self._status_read_failed = not status_ok
 
                 # Fetch Active Power (Register 1020, 32-bit value in mW).
                 try:
@@ -104,21 +143,34 @@ class Kebap30Controller(WallboxBase):
                         power_mw = (res_p.registers[0] << 16) | res_p.registers[1]
                         raw_watt = int(power_mw / 1000)
                         self.last_valid_power = self._smooth_power(raw_watt)
+                    else:
+                        self.last_valid_power = 0
                 except Exception:
+                    # Do not keep the old value: stale power would keep reporting "charging".
+                    self.last_valid_power = 0
                     log.debug("KEBA: Power register 1020 inaccessible")
 
-                real_power = self.last_valid_power
+                # State 1 means no vehicle: no power can flow, so drop any smoothing residue
+                # immediately instead of letting it decay slowly above the 500 W threshold.
+                if keba_state == 1:
+                    self.last_valid_power = 0
 
-                # FALLBACK: If the KEBA reports no power via Modbus (e.g. because of an RFID lock or a register gap)
-                # but we are actively trying to charge (or a limit is set and the box is active),
-                # estimate the power from voltage, current and phases so the frontend does not show 0 W.
-                if real_power <= 50 and (self._charging_requested or self.activeChargingSession) and self.last_set_limit_a >= 6:
+                # Only the measured power drives the charging decision and phase detection.
+                real_power = self.last_valid_power
+                display_power = real_power
+
+                # Display-only estimate: if the box reports state 3 (charging) but no power via Modbus
+                # (e.g. RFID lock or register gap), show voltage * current * phases so the frontend does
+                # not show 0 W. It must never feed isCharging(), the success check or phase detection,
+                # otherwise a box without a vehicle would be reported as charging (phantom charging).
+                if keba_state == 3 and real_power <= 50 and (self._charging_requested or self.activeChargingSession) and self.last_set_limit_a >= 6:
                     estimated_phases = getattr(self, 'max_phases', 1)
-                    real_power = int(230 * self.last_set_limit_a * estimated_phases)
-                    log.debug(f"KEBA: Modbus power register is 0W, estimating {real_power}W based on {self.last_set_limit_a}A and {estimated_phases} phases")
+                    display_power = int(230 * self.last_set_limit_a * estimated_phases)
+                    log.debug(f"KEBA: Modbus power register is 0W, displaying estimated {display_power}W based on {self.last_set_limit_a}A and {estimated_phases} phases")
 
                 # Plausibility check with debounce.
-                # If real power is flowing we trust that over any status register.
+                # If real power is flowing we trust that over any status register, except state 1
+                # (no vehicle), where the power was already forced to 0 above.
                 # This bypasses laggy status register updates or RFID-locked status bits.
                 if real_power > 500:
                     self.low_power_count = 0
@@ -157,8 +209,7 @@ class Kebap30Controller(WallboxBase):
                             if keba_state == 1:
                                 self._session_active = False
                                 self._charging_requested = False
-                    else:
-                        self._last_is_charging = True
+                    # else: debounce phase, keep the previous value instead of assuming "charging".
 
                 # Robust phase detection.
                 # Guard against division by zero: skip calculation if no current is set.
@@ -171,7 +222,7 @@ class Kebap30Controller(WallboxBase):
                     detected_phases = max(1, min(self.max_phases, detected_phases))
 
                 self.last_data.update({
-                    "chargingpower": max(0, real_power),
+                    "chargingpower": max(0, display_power),
                     "phases": int(detected_phases),
                     "ischarging": 1 if self._last_is_charging else 0,
                     "chargingcurrent": int(self.last_set_limit_a),
@@ -226,7 +277,9 @@ class Kebap30Controller(WallboxBase):
                     response, _ = sock.recvfrom(512)
                     log.debug(f"KEBA UDP response: {response.decode()}")
                 except socket.timeout:
-                    log.warning("KEBA: No UDP response received (timeout) - Command was still sent")
+                    # The box answers only to port 7090 (not to our ephemeral port), so a timeout is the
+                    # normal case and the command still arrives; a warning would only flood the log.
+                    log.debug("KEBA: No UDP response received (timeout) - Command was still sent")
 
                 self.last_set_limit_a = target_a
                 self._charging_requested = True

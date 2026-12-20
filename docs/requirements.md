@@ -197,3 +197,40 @@ Befund: In `src/frontend.py` (ca. Z. 60–85) wird `data` im `try` gesetzt. Schl
 **Dateien:** `src/frontend.py`, `tests/test_control_enabled.py` oder neue Testdatei unter `tests/`.
 
 **Dateien:** `templates/index.html`, `static/css/style.css`.
+
+### US-12: KEBA meldet „lädt“ ohne Fahrzeug (Phantom-Laden)   [✅ fertig – an der Box noch nicht verifiziert]
+**Als** Nutzer **möchte ich**, dass die KEBA nur dann als ladend gilt, wenn sie wirklich lädt, **damit** ohne Auto kein Ladestart gemeldet, der Lademodus nicht auf SLOW umgestellt und die anderen Wallboxen nicht gesperrt werden.
+
+Befund (Log 2026-12-20, kein Auto gesteckt): „Vehicle initiated charging. Auto-switching to SLOW_MODE“ → `ena 1`/6 A → „Successfully started: 4140W“. Die 4140 W sind die Schätzung 230 V × 6 A × 3 Phasen, keine Messung.
+Ursachen in `src/wallbox/kebap30controller.py`:
+1. Z. 92 liest das Statusregister an **1001** mit `count=1`. Die Box antwortet auf ungerade Adressen nicht (Hardwaretest `tests/manual/kebap30Test.py`, je ca. 13 s Timeout); die Exception wird nur auf debug geloggt. `keba_state` bleibt immer 0, alle Statuszweige (Z. 131-159) waren nie aktiv.
+2. Startwert `_last_is_charging = True` (Z. 29) und Debounce-Zweig Z. 160-161 setzen „lädt“ ohne Statusregister → falscher Auto-Switch auf SLOW (`wallboxmanager.py:188`).
+3. Die Leistungsschätzung (Z. 115-118) läuft in `real_power` ein, ergibt > 500 W und damit „lädt“ (Z. 123-127) → Erfolgscheck `wallboxmanager.py:245` besteht; Handshake-Timeout und Status-1-Reset werden unerreichbar.
+
+Messwerte der Box (KC-P30-EC2404E2-L0A, FW 3.10.80, ohne Auto, nach Phantom-Start): Register 1000 (`count=2`) = 1, 1004 = 3 (kein Fahrzeug), 1020 = 0 mW; UDP `report 2`: State 1, Plug 3, AuthON 0, Enable user 1, Curr user 6000. UDP-Antworten kommen nur an Port 7090, die Befehle des Dienstes kommen trotzdem an.
+Nachtrag zu US-3: `device_id` funktioniert an der echten Box; nur die Adresse 1001 war falsch.
+
+**Fertig, wenn:**
+- [x] Der Ladestatus wird aus Register **1000 mit `count=2`** gelesen (Wert = Low-Word bzw. zusammengesetzt wie die Leistung). 1001 wird nicht mehr gelesen. Kommentar zur Registeradresse korrigiert.
+- [x] Ein fehlgeschlagener Statuslesezugriff wird als `warning` geloggt, nur beim Wechsel des Fehlerzustands (keine Log-Flut); der Status gilt dann als „nicht ladend“.
+- [x] Ein neuer Controller meldet `isCharging() == False` (Startwert `False`).
+- [x] Der Debounce-Zweig setzt nicht mehr pauschal „lädt“, sondern behält den bisherigen Wert.
+- [x] Die Leistungsschätzung beeinflusst weder `isCharging()` noch den Erfolgscheck noch die Phasenerkennung; sie wird höchstens als Anzeigewert bei Status 3 genutzt. Bei Status 1 ist `chargingpower` 0.
+- [x] Optional: UDP-Timeout in `setCharging` nur noch auf debug loggen (mit Warum-Kommentar).
+- [x] `src/wallboxmanager.py` bleibt unverändert; NRGkick/Pulsar unberührt; Sicherheitsgrenzen (Klemmung 6–32 A) unverändert.
+- [x] Fake-Tests (ModbusTcpClient, `time.sleep`, UDP-Socket gepatcht), je Test ein Docstring:
+  neuer Controller nicht ladend; Read 1000 `[0,1]` → Status 1, `[0,3]` → Status 3, Read an 1001 wird nicht ausgeführt;
+  Status 1 + 0 W + angeforderte Ladung → nicht ladend, `chargingpower` 0, `_session_active` False, folgender Stopp sendet `ena 0`;
+  Status 3 bei 0 W → ladend; > 500 W → ladend; Status 2 angefordert > 6 Polls → nicht ladend;
+  Debounce hält „lädt“ nach echter Ladung; Lesefehler → nicht ladend, Warnung, kein Absturz; Klemmung 6–32 A; UDP-Timeout → `errorcode` 0.
+- [x] `pytest` bleibt grün.
+
+**Offen (Owner):**
+- Nach dem Fix sendet der Manager im Modus DISABLED keinen Stopp an eine bereits freigegebene Box (`Enable user=1` bleibt). Ein angestecktes Auto würde mit 6 A starten und per „Vehicle initiated charging“ auf SLOW schalten (bestehendes Verhalten). Vorschlag: so lassen.
+- Steckerstatus (Register 1004, Bit 2 = Fahrzeug) erst übernehmen, wenn der Fall „Auto gesteckt“ gemessen ist (erwartet 7).
+
+**Risiko:** Ohne den 13-s-Timeout pro Poll ist der Handshake-Timeout (6 Polls in Status 2) in Echtzeit deutlich kürzer und erstmals aktiv. Ein langsam hochfahrendes Auto kann kurz als „nicht ladend“ gelten; der Manager fordert dann erneut an.
+
+**Architektur (architect):** Änderungen nur in `src/wallbox/kebap30controller.py`, Reihenfolge: Statusregister (Pflicht) → Startwert → Debounce → Schätzung → optional UDP-Log. Kein Bind auf UDP-Port 7090 (Kollision im Docker). `ena 0` ohne neuen Code: mit lesbarem Status 1 setzt Z. 157-159 `_session_active` zurück, der nächste Stopp läuft in den `ena 0`-Zweig. RFID-Kommentar (Z. 197-201) bleibt, der Code soll auch für Boxen mit RFID gelten.
+
+**Dateien:** `src/wallbox/kebap30controller.py`, bestehende Testdatei `tests/test_kebap30controller.py` (aus US-3) erweitern und an die neue Adresse anpassen.
