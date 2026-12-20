@@ -39,5 +39,13 @@ def test_chart_uses_smaller_size_on_phones():
     """The chart must shrink below 600px, otherwise the 500px / 30px desktop values overflow a phone screen."""
     index = (TEMPLATES / "index.html").read_text(encoding="utf-8")
     assert "window.innerWidth < 600" in index
-    assert "isMobile ? 320 : 500" in index
+    assert "isMobile ? 380 : 500" in index
     assert "isMobile ? 14 : 30" in index
+
+
+def test_statistics_block_uses_larger_text_class():
+    """The statistics below the chart must be wrapped in the .stats class, which the mobile media query enlarges."""
+    index = (TEMPLATES / "index.html").read_text(encoding="utf-8")
+    css = STYLE.read_text(encoding="utf-8")
+    assert '<div class="stats">' in index
+    assert ".stats {" in css[css.index("@media (max-width: 768px)"):]

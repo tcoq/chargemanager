@@ -186,13 +186,28 @@ mark{
 		display: flex;
 		width: 100%;
 	}
+	/* Four mode buttons in one row: each takes a quarter of the width, compact padding and text.
+	   Why: at 50% width with the desktop padding the buttons wrapped into two rows and pushed the chart down. */
 	.checkbox-tools:checked + label,
 	.checkbox-tools:not(:checked) + label {
-		width: calc(50% - 10px);
+		width: calc(25% - 8px);
 		height: auto;
-		padding: 18px 8px;
-		font-size: 18px;
-		margin: 5px;
+		padding: 12px 2px;
+		font-size: 13px;
+		line-height: 16px;
+		margin: 4px;
+	}
+	.checkbox-tools:checked + label .uil,
+	.checkbox-tools:not(:checked) + label .uil {
+		font-size: 20px;
+		line-height: 22px;
+		padding-bottom: 4px;
+	}
+	/* Statistics below the chart: larger text so they are readable without zooming.
+	   Why: they are the most important numbers on the phone, the buttons are only controls. */
+	.stats {
+		font-size: 26px;
+		line-height: 1.5;
 	}
 	table, tbody, tr, td {
 		display: block;

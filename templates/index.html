@@ -31,7 +31,7 @@
 			height: 'auto',
 			width: 'auto'
 		},
-		height: isMobile ? 320 : 500,
+		height: isMobile ? 380 : 500,
 		width:'100%',
 		lineWidth: 4,
 		series: {
@@ -196,6 +196,7 @@
 		<label class="for-checkbox-tools" for="trackedcharging" id="trackedcharginglabel"><i class="uil uil-sun"></i>Tracked</label>
 	</form>
 	<br><br>
+	<div class="stats">
 	<div id="production" style="color:#1c91c0;">Production: {{row[1]}} Watt</div>
 	<div id="consumption" style="color:#e2431e;">Consumption: {{row[2]}} Watt</div>
 	<div id="charging" style="color:#FE9A2E;">Charging: {{wallboxes[1]}} Watt</div>
@@ -205,6 +206,7 @@
     <div>Battery SOC / SOH: {{row[6]}} % / {{row[7]}} %</div>
 	<div>Temperature: {{row[5]}} C</div>
 	<div id="inverterstatus">-</div>
+	</div>
 	</center>
 </div>
 </body>
