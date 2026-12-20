@@ -31,6 +31,11 @@ Kleine Fixes (Tippfehler, Log-Texte) darfst du direkt machen, danach trotzdem Te
 - Keine Geheimnisse/Passwörter/Tokens in Dateien. Keine `git push`, Tags (`start`, `v1.0-backup`) nie verschieben oder löschen.
 - Deployment unterbricht ggf. einen Ladevorgang: immer erst Status prüfen, im Zweifel den User fragen.
 
+## Code-Stil (Owner-Vorgabe)
+Bestehende Struktur und Stil bleiben unangetastet; Altcode wird nur geändert, wenn die Logik es verlangt (minimaler Diff).
+Alles im Code ist **Englisch** (Kommentare, Docstrings, Bezeichner, Logs); neue/geänderte Methoden bekommen ausführliche Docstrings
+und Warum-Kommentare. Details: `docs/tech_stack.md` → „Code-Stil“. Gib diese Regeln in jedem Auftrag an `developer`/`architect` mit.
+
 ## Regeln & Stack
 Verbindlich in `docs/tech_stack.md` (Stack bleibt: kein neues Framework ohne Zustimmung). Jetson-Details: `docs/jetson.md`.
 Analyse/Plan: `docs/agentische-umstellung.md`.

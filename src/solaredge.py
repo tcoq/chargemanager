@@ -24,12 +24,12 @@ log = logging.getLogger(__name__)
 SOLAREDGE_INVERTER_IP = None
 SOLAREDGE_MODBUS_PORT = 0
 READ_INTERVAL_SEC = 12
-# Nach einem fehlgeschlagenen Zyklus (Timeout/Modbus-Fehler) länger pausieren
-# als im Normalbetrieb, damit die interne TCP->RS485-Bridge des Wechselrichters
-# sich erholen kann, bevor der nächste Versuch startet.
+# After a failed cycle (timeout/Modbus error) pause longer than in normal
+# operation, so the inverter's internal TCP->RS485 bridge can recover
+# before the next attempt starts.
 ERROR_BACKOFF_SEC = 32
-# Kurze Pause zwischen einzelnen Modbus-Transaktionen innerhalb eines
-# Lesezyklus, um die interne RS485-Bridge nicht mit Requests ohne Pause zu fluten.
+# Short pause between individual Modbus transactions within a read cycle,
+# so the internal RS485 bridge is not flooded with back-to-back requests.
 INTER_REQUEST_DELAY_SEC = 0.08
 keep_running = True
 

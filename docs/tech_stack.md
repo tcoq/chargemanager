@@ -10,7 +10,7 @@ Verbindlich für alle Agenten. Kurz halten – veraltete Punkte überschreiben.
 | Daten | SQLite in `/data` (Volume), Settings in `.properties` |
 | Nebenläufigkeit | Threads (`main.py`) – kein asyncio-Umbau |
 | Deployment | Docker, `--network host`, Container `chargemanager`, Volume `/data` |
-| Tests | pytest + Fakes (`requirements-dev.txt`, nicht im Image); Hardware-Skripte nur in `tests/manual/` |
+| Tests | pytest + Fakes (`requirements-dev.txt`, nicht im Image, lokale `.venv`); `tests/conftest.py` biegt die DB auf eine Temp-Datei um, `tests/fakes.py` enthält `FakeWallbox`; Hardware-Skripte nur in `tests/manual/` |
 
 ## Ordner
 ```
@@ -21,7 +21,15 @@ scripts/jetson/      Deploy/Status/Cleanup/Rollback
 docs/                requirements, architektur, jetson, Analyse
 ```
 
-## Clean-Code-Regeln
+## Code-Stil (verbindlich, hat Vorrang vor allen anderen Regeln)
+Der Owner will seinen Code weiter selbst verstehen. Deshalb:
+1. **Struktur und Stil nicht anfassen.** Keine Umstrukturierung, kein Umbenennen, keine Formatierung, kein Import-Sortieren, keine Pylint-/„Clean-Code“-Aufräumaktionen an bestehendem Code. Camel-Case-Funktionen, flache Modulstruktur und Thread-Aufbau bleiben.
+2. **Bestehenden Code nur ändern, wenn die Logik es erfordert** – und dann so klein wie möglich (minimaler Diff, nur die betroffenen Zeilen). Kein „nebenbei“ Verbessern.
+3. **Sprache im Code ist Englisch:** Kommentare, Docstrings, Bezeichner, Log-Meldungen, Testnamen. (Docs unter `docs/` und Gespräche mit dem User bleiben Deutsch.)
+4. **Viel Code-Doku:** Jede neue oder in der Logik geänderte Methode/Funktion bekommt einen ausführlichen englischen Docstring (Zweck, Parameter inkl. Einheiten wie W/A, Rückgabewert, Seiteneffekte, Hardware-/Sicherheitsrelevanz) und Inline-Kommentare, die das *Warum* erklären. Wird eine alte Methode wegen der Logik angefasst, bekommt sie dabei ebenfalls einen Docstring; unveränderte Methoden bleiben unberührt (auch ohne Doku).
+5. Neue Tests: ebenfalls Englisch, mit Docstring pro Test (welches Verhalten wird abgesichert und warum).
+
+## Clean-Code-Regeln (nur für **neuen** Code, siehe Code-Stil)
 1. Neue Wallbox = neue Klasse in `src/wallbox/` von `WallboxBase`; keine Sonderfälle in `chargemanager.py`.
 2. Funktionen ≤ ca. 40 Zeilen, eine Aufgabe; keine neuen globalen Zustände ohne Grund.
 3. Jeder Netzwerk-/Modbus-Zugriff hat Timeout und Fehlerbehandlung; ein Fehler darf keinen Thread beenden.
@@ -31,8 +39,9 @@ docs/                requirements, architektur, jetson, Analyse
 
 ## Definition of Done
 - [ ] Alle „Fertig, wenn“-Kriterien der Story erfüllt, je Kriterium ein Test (mit Fake, ohne Netzwerk)
-- [ ] `python -m pytest tests` grün
-- [ ] `python -m pylint src --errors-only` ohne neue Fehler
+- [ ] `.venv/Scripts/python -m pytest` grün (Windows; venv einmalig: `python -m venv .venv` + `.venv/Scripts/python -m pip install -r requirements-dev.txt`)
+- [ ] `.venv/Scripts/python -m pylint src --errors-only` ohne neue Fehler (Baseline: 0 Fehler; `.pylintrc` blendet das Windows-Falschpositiv `time.tzset` aus)
+- [ ] Diff enthält nur nötige Änderungen (keine Umformatierung/Umbenennung bestehenden Codes), alles Neue ist englisch dokumentiert
 - [ ] Bei Lade-Logik: Max-Strom/Phasen/SOC-Grenzen durch Test abgedeckt
 - [ ] Tester ✅, Story in `docs/requirements.md` auf ✅
 

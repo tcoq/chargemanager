@@ -166,7 +166,7 @@ class PulsarWallboxController(WallboxBase):
                 
                 self.received_values["phases"] = int(phases)
 
-            client = mqtt.Client() # Für neue paho-mqtt-Versionen
+            client = mqtt.Client() # For newer paho-mqtt versions
             client.on_message = on_message
             client.on_connect = on_connect
 

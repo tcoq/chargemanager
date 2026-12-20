@@ -146,10 +146,21 @@ def getPhases(id):
 # Returns: id or -1 if none connected
 #
 def getActiveWallboxId():
+    """Return the id of the first wallbox that is currently connected to a vehicle.
+
+    The result is used to look up the phase count of the box that is really in use
+    (getPhases) and its charging power (isWallboxCharging).
+
+    Returns:
+        The wallbox id (1 = NRGkick, 2 = Pulsar, 3 = KEBA), or -1 if no wallbox is connected
+        or the query failed.
+    """
     con = getDBConnection()
     try:
         cur = con.cursor()
-        cur.execute("SELECT id FROM wallboxes WHERE isconnected = 1 LIMIT 1")
+        # The column is called "connected" (see initWallboxestable); "isconnected" is only the key
+        # used in the device dicts and does not exist in the table, which made this query always fail.
+        cur.execute("SELECT id FROM wallboxes WHERE connected = 1 LIMIT 1")
         row = cur.fetchone()
         cur.close()
     except:

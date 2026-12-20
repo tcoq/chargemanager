@@ -169,7 +169,7 @@ def main():
 
                         if not successful:
                             if device.isActiveChargingSession() or chargingPossible_local == 1:
-                                # Entweder gab es schon eine Session oder Laden ist vom Modus her gewollt (z.B. frisch aus DISABLED aufgewacht)
+                                # Either a session already existed or charging is wanted by the current mode (e.g. just woke up from DISABLED)
                                 any_box_charging = any(d.isCharging() for d in devices)
                                 if not any_box_charging and device.isActiveChargingSession():
                                     log.info(f"Failed to restart charge on ID {device.getID()}. Assuming vehicle is full. Disabling.")
@@ -181,7 +181,7 @@ def main():
                                 else:
                                     log.info(f"ID {device.getID()}: Start attempt unsuccessful, but charging is requested (chargingPossible=1). Keeping active/retrying next cycle.")
                             else:
-                                # Box hatte nie eine Session und Laden ist nicht gewollt -> kein Auto da
+                                # The box never had a session and charging is not wanted -> no car connected
                                 log.debug(f"ID {device.getID()}: Kein Fahrzeug erkannt, Startversuch wie erwartet erfolglos.")
 
                     device.setRetryCount(0)

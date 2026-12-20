@@ -1,0 +1,3 @@
+[TYPECHECK]
+# time.tzset() exists on Linux (production) but not on Windows (development machine): false positive.
+generated-members=time.tzset

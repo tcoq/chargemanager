@@ -84,10 +84,12 @@ class Kebap30Controller(WallboxBase):
                 self.last_data["isconnected"] = 1
 
                 # Fetch Charge State (Register 1001).
+                # NOTE: pymodbus >= 3.10 expects "device_id"; the old "slave" keyword raises a TypeError
+                # (which the except below would silently swallow, so no register value would ever arrive).
                 # Individual try blocks are used because certain firmware versions
                 # or lack of RFID auth can cause register read errors.
                 try:
-                    res_s = client.read_holding_registers(1001, count=1, slave=self.UNIT_ID)
+                    res_s = client.read_holding_registers(1001, count=1, device_id=self.UNIT_ID)
                     time.sleep(0.8)
                     if res_s and not res_s.isError():
                         keba_state = res_s.registers[0]
@@ -96,7 +98,7 @@ class Kebap30Controller(WallboxBase):
 
                 # Fetch Active Power (Register 1020, 32-bit value in mW).
                 try:
-                    res_p = client.read_holding_registers(1020, count=2, slave=self.UNIT_ID)
+                    res_p = client.read_holding_registers(1020, count=2, device_id=self.UNIT_ID)
                     time.sleep(0.8)
                     if res_p and not res_p.isError():
                         power_mw = (res_p.registers[0] << 16) | res_p.registers[1]
@@ -107,9 +109,9 @@ class Kebap30Controller(WallboxBase):
 
                 real_power = self.last_valid_power
 
-                # FALLBACK: Wenn die KEBA über Modbus keine Leistung liefert (z.B. wegen RFID-Sperre oder Register-Lücke),
-                # aber wir gerade aktiv laden wollen (bzw. ein Limit gesetzt ist und die Box aktiv ist),
-                # schätzen wir die Leistung anhand von Spannung, Stromstärke und Phasen ab, damit das Frontend nicht 0W anzeigt.
+                # FALLBACK: If the KEBA reports no power via Modbus (e.g. because of an RFID lock or a register gap)
+                # but we are actively trying to charge (or a limit is set and the box is active),
+                # estimate the power from voltage, current and phases so the frontend does not show 0 W.
                 if real_power <= 50 and (self._charging_requested or self.activeChargingSession) and self.last_set_limit_a >= 6:
                     estimated_phases = getattr(self, 'max_phases', 1)
                     real_power = int(230 * self.last_set_limit_a * estimated_phases)
@@ -212,12 +214,12 @@ class Kebap30Controller(WallboxBase):
                     log.info(f"KEBA ID 3: Sending ENA 1 and Initial Current {target_a}A")
                     sock.sendto(b"ena 1", (self.ip_address, self.UDP_PORT))
                     time.sleep(0.6)
-                    # GEÄNDERT: curr statt currtime, keine " 0" am Ende
+                    # CHANGED: use curr instead of currtime, no trailing " 0"
                     sock.sendto(f"curr {target_a * 1000}".encode(), (self.ip_address, self.UDP_PORT))
                     self._session_active = True
                 else:
                     log.info(f"KEBA ID 3: Sending adjustment to {target_a}A via UDP.")
-                    # GEÄNDERT: curr statt currtime, keine " 0" am Ende
+                    # CHANGED: use curr instead of currtime, no trailing " 0"
                     sock.sendto(f"curr {target_a * 1000}".encode(), (self.ip_address, self.UDP_PORT))
                 
                 try:
@@ -236,7 +238,7 @@ class Kebap30Controller(WallboxBase):
                     self._charging_requested = False
                     log.info(f"KEBA ID 3: Pause via curr {target_a}A (session kept open).")
                 else:
-                    # GEÄNDERT: Sauberer Stop mit curr 0 statt currtime 0 0
+                    # CHANGED: clean stop with curr 0 instead of currtime 0 0
                     sock.sendto(b"curr 0", (self.ip_address, self.UDP_PORT))
                     time.sleep(0.3)
                     sock.sendto(b"ena 0", (self.ip_address, self.UDP_PORT))

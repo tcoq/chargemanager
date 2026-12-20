@@ -3,3 +3,6 @@ src/chargemanager.properties
 *.properties
 
 scripts/jetson/config.local.sh
+.venv/
+__pycache__/
+.pytest_cache/

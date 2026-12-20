@@ -3,6 +3,8 @@
     "allow": [
       "Bash(python -m pytest:*)",
       "Bash(python -m pylint:*)",
+      "Bash(.venv/Scripts/python -m pytest:*)",
+      "Bash(.venv/Scripts/python -m pylint:*)",
       "Bash(bash scripts/jetson/*)",
       "Bash(git status:*)",
       "Bash(git diff:*)",
