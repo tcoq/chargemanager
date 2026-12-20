@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
 	<link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.3.1/css/bootstrap.min.css" integrity="sha384-ggOyR0iXCbMQv3Xipma34MD+dH/1fQ784/j6cY/iJTQUOhcWr7x9JvoRxT2MZw1T" crossorigin="anonymous">
 	<link rel="stylesheet" href="https://unicons.iconscout.com/release/v2.1.5/css/unicons.css">
 	<link href="{{ url_for('static', filename='css/style.css') }}"" rel="stylesheet" type="text/css">
@@ -22,13 +23,15 @@
 	  
 		chartType = "LineChart";
 		containerId = "chart_div";
+		// Smaller chart on phones: the desktop size (500px, 30px labels) does not fit a 390px screen.
+		var isMobile = window.innerWidth < 600;
 		var options = {
 		interpolateNulls: true,
 		chartArea: {
 			height: 'auto',
 			width: 'auto'
 		},
-		height:500,
+		height: isMobile ? 320 : 500,
 		width:'100%',
 		lineWidth: 4,
 		series: {
@@ -39,15 +42,15 @@
 		hAxis: {
 		  title: '',
 		  format: 'HH:mm',
-		  titleTextStyle:{color: '#ffffff',fontSize: 30},
-		  textStyle:{color: '#ffffff', fontSize: 30},
+		  titleTextStyle:{color: '#ffffff',fontSize: isMobile ? 14 : 30},
+		  textStyle:{color: '#ffffff', fontSize: isMobile ? 14 : 30},
 		  gridlines: { color: 'transparent'},
 		},
 		vAxis: {
 		  title: 'Watt',
 		  format: '0',
-		  titleTextStyle:{color: '#ffffff',fontSize: 30},
-		  textStyle:{color: '#ffffff', fontSize: 30}
+		  titleTextStyle:{color: '#ffffff',fontSize: isMobile ? 14 : 30},
+		  textStyle:{color: '#ffffff', fontSize: isMobile ? 14 : 30}
 		},
 		legend: {position: 'none'},
         backgroundColor: '#1e1e2f'
