@@ -19,12 +19,13 @@
 
       // Google chart, restored on owner request; styled like the mockup (area fill, dark theme)
       function drawChart() {
+		var xTicks = [];
 		chartType = "AreaChart";
 		containerId = "chart_div";
 		var options = {
 		interpolateNulls: true,
 		chartArea: {
-			left: 36, top: 10, right: 8, bottom: 28,
+			left: 56, top: 10, right: 12, bottom: 28,
 			height: '75%',
 			width: 'auto'
 		},
@@ -40,20 +41,21 @@
 		hAxis: {
 		  title: '',
 		  format: 'HH:mm',
-		  titleTextStyle: {color: '#8a8fa8', fontSize: 11},
-		  textStyle: {color: '#8a8fa8', fontSize: 11},
+		  titleTextStyle: {color: '#8a8fa8', fontSize: 13, fontName: 'Poppins'},
+		  textStyle: {color: '#8a8fa8', fontSize: 13, fontName: 'Poppins'},
 		  gridlines: { color: 'transparent' },
 		},
 		vAxis: {
 		  title: '',
-		  format: '0',
-		  titleTextStyle: {color: '#8a8fa8', fontSize: 11},
-		  textStyle: {color: '#8a8fa8', fontSize: 11},
+		  format: "0' W'",
+		  titleTextStyle: {color: '#8a8fa8', fontSize: 13, fontName: 'Poppins'},
+		  textStyle: {color: '#8a8fa8', fontSize: 13, fontName: 'Poppins'},
 		  gridlines: { color: '#2a2d40' },
 		  baselineColor: '#2a2d40'
 		},
 		legend: {position: 'none'},
-		backgroundColor: '#1e2030'
+		backgroundColor: '#1e2030',
+		fontName: 'Poppins'
 		};
 
 		data = new google.visualization.DataTable();
@@ -76,6 +78,21 @@
 		var dateFormatter = new google.visualization.DateFormat({pattern: 'HH:mm'});
 		dateFormatter.format(data, 0);
 
+		// Show a label only every second hour; the default (hourly) crowds the axis on phones.
+		// Ticks are built from the data range, rounded up to the next even hour.
+		var range = data.getColumnRange(0);
+		if (range.min && range.max) {
+			var t = new Date(range.min.getTime());
+			t.setMinutes(0, 0, 0);
+			if (t < range.min) { t.setHours(t.getHours() + 1); }
+			if (t.getHours() % 2 == 1) { t.setHours(t.getHours() + 1); }
+			while (t <= range.max) {
+				xTicks.push({v: new Date(t.getTime()), f: ('0' + t.getHours()).slice(-2) + ':00'});
+				t.setHours(t.getHours() + 2);
+			}
+			options.hAxis.ticks = xTicks;
+		}
+
 		google.visualization.drawChart({
 			"containerId": containerId,
 			"dataTable": data,
@@ -88,27 +105,27 @@
 	// self executing function here
 	function loadText() {
 		var inverterStatus = {{row[8]}}
-		var inverterStatusText = 'Wechselrichter: -'
+		var inverterStatusText = '-'
 		if (inverterStatus == 1){
-			inverterStatusText = 'Wechselrichter: Aus'
+			inverterStatusText = 'Aus'
 		}
 		else if (inverterStatus == 2){
-			inverterStatusText = 'Wechselrichter: Schlafmodus'
+			inverterStatusText = 'Schlafmodus'
 		}
 		else if (inverterStatus == 3){
-			inverterStatusText = 'Wechselrichter: Startet'
+			inverterStatusText = 'Startet'
 		}
 		else if (inverterStatus == 4){
-			inverterStatusText = 'Wechselrichter: Produktion'
+			inverterStatusText = 'Produktion'
 		}
 		else if (inverterStatus == 5){
-			inverterStatusText = 'Wechselrichter: Gedrosselt'
+			inverterStatusText = 'Gedrosselt'
 		}
 		else if (inverterStatus == 6){
-			inverterStatusText = 'Wechselrichter: Fährt herunter'
+			inverterStatusText = 'Fährt herunter'
 		}
 		else if (inverterStatus == 7){
-			inverterStatusText = 'Wechselrichter: Störung'
+			inverterStatusText = 'Störung'
 		}
 		document.getElementById('inverterstatus').innerHTML = inverterStatusText;
 		
@@ -248,7 +265,7 @@
 		<div class="d-row"><span>Batterie-Gesundheit (SOH)</span><span>{{row[7]}} %</span></div>
 		<div class="d-row"><span>Temperatur</span><span>{{row[5]}} °C</span></div>
 		<div class="d-row"><span>Ladeleistung</span><span>{{wallboxes[1]}} W</span></div>
-		<div class="d-row"><span id="inverterstatus">-</span></div>
+		<div class="d-row"><span>Wechselrichter</span><span id="inverterstatus">-</span></div>
 	</div>
 </div>
 </body>

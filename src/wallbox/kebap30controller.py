@@ -24,6 +24,7 @@ class Kebap30Controller(WallboxBase):
 
         Parameters: none (settings come from chargemanagercommon).
         Side effects: reads settings (IP, phases); no network access.
+        _plug_read_failed does the same for the plug register (US-13).
         Safety: _last_is_charging starts as False (was True). Without a readable status
         register there is no proof of charging, and a True start value made a box without
         a vehicle look like it was charging (phantom charging, wrong auto-switch to SLOW).
@@ -39,6 +40,7 @@ class Kebap30Controller(WallboxBase):
         # Start as "not charging": without a readable status register there is no proof of charging.
         self._last_is_charging = False
         self._status_read_failed = False
+        self._plug_read_failed = False
         self.last_data = self._get_empty_data()
         self.low_power_count = 0
         self.last_valid_power = 0
@@ -98,6 +100,15 @@ class Kebap30Controller(WallboxBase):
         estimate is a display value for state 3 only. A failed status read means "not
         charging". State 1 (no vehicle) forces 0 W and clears the smoothed power, and a
         failed power read clears it too, so stale values never fake a charge.
+        Changes (US-13): if no vehicle is plugged in, the box is reported as not available
+        (via _handle_offline at the end), so the manager's existing offline path (3 cycles)
+        switches to DISABLED instead of retrying ena 1 forever. "No vehicle" requires all of:
+        state not 2/3, measured power <= 500 W, plug register 1004 readable and bit 2
+        (vehicle) not set. Status 1 alone is not enough because it also means "locked by
+        ena 0 with a car plugged in" (would deadlock the next start). The plug register is
+        read only when the state is not 2/3 or was unreadable (saves 0.8 s per poll).
+        A failed plug read means "unknown": the box stays available; a warning is logged
+        only when the error state changes.
         Safety: current limits (6-32 A) are enforced in setCharging and untouched here.
         """
         self.readSettings()
@@ -154,6 +165,28 @@ class Kebap30Controller(WallboxBase):
                 # immediately instead of letting it decay slowly above the 500 W threshold.
                 if keba_state == 1:
                     self.last_valid_power = 0
+
+                # Fetch Plug State (Register 1004, 32 bit) to detect a missing vehicle. Bit 2 (value 4)
+                # means "plugged in at the vehicle" (5/7); 0/1/3 mean no vehicle. Skipped for state 2/3
+                # because a vehicle is certainly present there. A read error means "unknown".
+                no_vehicle = False
+                if keba_state not in (2, 3):
+                    plug_ok = False
+                    try:
+                        res_k = client.read_holding_registers(1004, count=2, device_id=self.UNIT_ID)
+                        time.sleep(0.8)
+                        if res_k and not res_k.isError():
+                            plug_value = (res_k.registers[0] << 16) | res_k.registers[1]
+                            plug_ok = True
+                            no_vehicle = not (plug_value & 4) and self.last_valid_power <= 500
+                    except Exception:
+                        log.debug("KEBA: Plug register 1004 inaccessible")
+                    # Warn only on change of the error state to avoid flooding the log.
+                    if not plug_ok and not self._plug_read_failed:
+                        log.warning("KEBA: Plug register 1004 could not be read, assuming vehicle present")
+                    elif plug_ok and self._plug_read_failed:
+                        log.warning("KEBA: Plug register 1004 readable again")
+                    self._plug_read_failed = not plug_ok
 
                 # Only the measured power drives the charging decision and phase detection.
                 real_power = self.last_valid_power
@@ -229,6 +262,12 @@ class Kebap30Controller(WallboxBase):
                     "temperature": 0,
                     "errorcode": 0
                 })
+
+                # No vehicle for sure: report the box as unavailable so the manager's existing offline
+                # path (3 cycles -> DISABLED) applies. Done last so it overrides the values set above
+                # and also resets session/request flags (the next start sends ena 1 again).
+                if no_vehicle:
+                    self._handle_offline()
             else:
                 self._handle_offline()
 

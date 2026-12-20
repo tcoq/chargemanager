@@ -198,7 +198,7 @@ Befund: In `src/frontend.py` (ca. Z. 60–85) wird `data` im `try` gesetzt. Schl
 
 **Dateien:** `templates/index.html`, `static/css/style.css`.
 
-### US-12: KEBA meldet „lädt“ ohne Fahrzeug (Phantom-Laden)   [✅ fertig – an der Box noch nicht verifiziert]
+### US-12: KEBA meldet „lädt“ ohne Fahrzeug (Phantom-Laden)   [✅ fertig – deployt (f7c5032), an der Box bestätigt: kein Phantom-Start mehr, Statusregister lesbar]
 **Als** Nutzer **möchte ich**, dass die KEBA nur dann als ladend gilt, wenn sie wirklich lädt, **damit** ohne Auto kein Ladestart gemeldet, der Lademodus nicht auf SLOW umgestellt und die anderen Wallboxen nicht gesperrt werden.
 
 Befund (Log 2026-12-20, kein Auto gesteckt): „Vehicle initiated charging. Auto-switching to SLOW_MODE“ → `ena 1`/6 A → „Successfully started: 4140W“. Die 4140 W sind die Schätzung 230 V × 6 A × 3 Phasen, keine Messung.
@@ -234,3 +234,46 @@ Nachtrag zu US-3: `device_id` funktioniert an der echten Box; nur die Adresse 10
 **Architektur (architect):** Änderungen nur in `src/wallbox/kebap30controller.py`, Reihenfolge: Statusregister (Pflicht) → Startwert → Debounce → Schätzung → optional UDP-Log. Kein Bind auf UDP-Port 7090 (Kollision im Docker). `ena 0` ohne neuen Code: mit lesbarem Status 1 setzt Z. 157-159 `_session_active` zurück, der nächste Stopp läuft in den `ena 0`-Zweig. RFID-Kommentar (Z. 197-201) bleibt, der Code soll auch für Boxen mit RFID gelten.
 
 **Dateien:** `src/wallbox/kebap30controller.py`, bestehende Testdatei `tests/test_kebap30controller.py` (aus US-3) erweitern und an die neue Adresse anpassen.
+
+### US-13: KEBA ohne Fahrzeug wie NRGkick behandeln (keine endlosen Startversuche)   [✅ fertig – an der Box mit Auto noch nicht gemessen]
+**Als** Nutzer **möchte ich**, dass die KEBA ohne angestecktes Auto nicht in jedem Zyklus erneut gestartet wird, sondern das System wie bei der NRGkick nach einigen Zyklen auf DISABLED geht, **damit** die Regelschleife nicht blockiert und das Log nicht vollläuft.
+
+Befund (Log 2026-12-20 14:50, nach Deploy von US-12, Modus SLOW, kein Auto): Je Zyklus „Control Trigger“ → 3× „Sending ENA 1“ mit 13 s Wartezeit → „Start attempt unsuccessful … retrying next cycle“ (ca. 50 s Blockade pro Zyklus, auch für NRGkick/Pulsar).
+Ursache: Es gibt zwei Wege nach DISABLED in `wallboxmanager.py`:
+1. Offline-Pfad (Z. 279-298): `isAvailable()` dreimal False → DISABLED.
+2. Fehlgeschlagener Start (Z. 260-272): DISABLED nur, wenn vorher eine Session lief („vehicle full“); sonst endlos „retrying next cycle“.
+NRGkick: `available` = `Info.Connected` (`nrgkickcontroller.py:204`, vermutlich „Fahrzeug verbunden“) → ohne Auto Offline-Pfad → DISABLED. KEBA: `available` = Modbus-Verbindung steht → ohne Auto immer verfügbar → Pfad 2 → endlos. Pulsar: `available` = MQTT online/offline, vermutlich wie KEBA.
+
+**Lösung (nach Architekt und KEBA-Doku):** Die KEBA meldet `isAvailable() == False`, wenn sicher kein Fahrzeug steckt: Steckerregister 1004 lesbar **und** Bit 2 (Fahrzeug) nicht gesetzt **und** weder Status 2/3 noch gemessene Leistung > 500 W. Dann greift der bestehende Offline-Pfad ohne Änderung an `wallboxmanager.py`. Status 1 allein reicht nicht (laut Doku auch „durch Autorisierung oder anderen Mechanismus gesperrt“, z. B. nach `ena 0` mit gestecktem Auto).
+
+**Fertig, wenn:**
+- [x] Steckt kein Fahrzeug (Register 1004 Bit 2 = 0, z. B. Wert 3), meldet die KEBA `isAvailable() == False`, `isconnected` 0, und Session/Anforderung werden zurückgesetzt. Der Dienst sendet keine wiederholten Startversuche; das System geht nach dem bestehenden Offline-Zähler auf DISABLED.
+- [x] Das Steckerregister wird gelesen, wenn der Status nicht 2/3 ist oder nicht lesbar war (nicht nur bei Status 1: nach einer Sperre meldet die Box laut Doku ggf. Status 5 „suspended“).
+- [x] Steckt ein Fahrzeug (Bit 2 = 1, Wert 5/7), bleibt die KEBA verfügbar – auch bei Status 1/5 nach `ena 0`, damit ein späterer Start wieder `ena 1` senden kann (kein Deadlock).
+- [x] Status 2/3 oder gemessene Leistung > 500 W bedeuten immer „verfügbar“, unabhängig vom Steckerwert.
+- [x] Steckerregister nicht lesbar → Box bleibt verfügbar wie heute (kein DISABLED durch einen einzelnen Fehlgriff), Warnung nur beim Wechsel. Statusregister nicht lesbar → das Steckerregister entscheidet (Owner-Entscheidung, sicherer Fehlerfall: eher kein Start). Modbus nicht erreichbar → offline wie bisher.
+- [x] `wallboxmanager.py`, NRGkick und Pulsar unverändert; Sicherheitsgrenzen (6–32 A) unverändert.
+- [x] Fake-Tests (siehe Architektur) mit Docstring je Test; `pytest` bleibt grün.
+
+**Entschieden (Owner, 2026-12-20):** Verhaltensänderung akzeptiert (wie NRGkick). Messung mit gestecktem Auto vor dem Deploy nicht verlangt („Logik hat schon funktioniert“); Restrisiko: liefert 1004 bei gestecktem Auto kein Bit 2, gilt die Box als nicht verfügbar und lädt nicht → dann `/rollback`.
+- Verhaltensänderung: „Modus vorwählen, dann Auto anstecken“ funktioniert danach wie bei der NRGkick nicht mehr dauerhaft. Ohne Auto geht das System nach ca. 3 Zyklen (≈ 20–30 s) auf DISABLED. Steckt man danach an, startet die Box nur von selbst, wenn sie noch freigegeben ist (`Enable user=1`) → „Vehicle initiated charging“ → SLOW; war sie mit `ena 0` gesperrt, muss der Modus neu gewählt werden.
+- Der Offline-Pfad schaltet das ganze System auf DISABLED, auch wenn an einer anderen Box ein Auto steckt, das noch nicht lädt.
+
+**Nicht Teil dieser Story (eigene Stories):**
+- Pause-Pfad sendet nur `curr 0`; laut Doku (UDP `curr` und Modbus 5004) sind nur 6000–63000 mA gültig → Pause wirkt vermutlich nicht, Ladung liefe weiter. Sicherheitsrelevant.
+- Status 4 (Fehler) wird nicht gesondert behandelt („Fehler → Laden stoppen“).
+- KEBA-Failsafe (Register 5016/5018/5020) als Absicherung bei Ausfall des Jetson.
+- Pulsar: `available` = MQTT online/offline, gleiches Problem.
+
+**Hinweise für den PO:** Änderung an der Lade-Logik → `architect` vor dem `developer`.
+
+**Architektur (architect):**
+- Vorschlag „Status 1 = nicht verfügbar“ verworfen: Status 1 heißt auch „Auto steckt, aber `ena 0`“. Dann würde nie wieder `setCharging`/`ena 1` gesendet (Guard in `setCharging`) → Auto bliebe dauerhaft gesperrt.
+- Stattdessen KEBA-lokal in `kebap30controller.py`, `wallboxmanager.py` bleibt unverändert: Fahrzeug da = Status 2/3 **oder** gemessene Leistung > 500 W **oder** Steckerregister 1004 (`count=2`) Bit 2. Nur wenn kein Status 2/3, keine Leistung > 500 W, Stecker lesbar **und** Bit 2 fehlt (Review: nicht nur bei Status 1, siehe Status 5 „suspended“): am Ende von `readData` (nach `last_data.update`) `_handle_offline()` aufrufen → bestehender Offline-Pfad → nach 3 Zyklen DISABLED, Startschleife wird nie betreten.
+- Steckerregister nur lesen, wenn Status nicht 2/3 oder nicht lesbar (spart 0,8 s im Normalfall). Lesefehler von Status oder Stecker → „unbekannt“, Box bleibt verfügbar wie heute (kein DISABLED durch einen einzelnen Fehlgriff), Warnung nur beim Wechsel.
+- Nebenwirkungen: Box bleibt mit `ena 1`/6 A freigegeben (wie heute); Anstecken → Bit 2 → verfügbar → „Vehicle initiated charging“ wie bisher. Oberfläche zeigt „getrennt“ wie bei der NRGkick. Der Offline-Pfad schaltet das ganze System auf DISABLED, auch wenn eine andere Box gerade ein Auto hat, aber noch nicht lädt (heute schon so bei NRGkick/Pulsar, durch die KEBA häufiger). Nach dem ersten DISABLED bleibt `retryCount` bei 4: erneutes SLOW ohne Auto bewirkt nichts (wie bei der NRGkick).
+- Pulsar hat dasselbe Problem (`available` = MQTT online/offline) → eigene Story.
+- **Doku bestätigt (KEBA P30 Modbus TCP Programmers Guide V1.07, veröffentlicht 12.2025):** Register 1000 Status 1 = „nicht mit Fahrzeug verbunden, durch Autorisierung **oder einen anderen Mechanismus** gesperrt“. Register 1004: 0 kein Kabel, 1 Kabel an Box, 3 an Box verriegelt (nicht am Fahrzeug), 5 an Box und Fahrzeug (nicht verriegelt), 7 an Box und Fahrzeug verriegelt → Bit 2 = Fahrzeug. Register sind UINT32, max. 2 Wörter pro Lesezugriff, Unit-ID 255, Leseintervall > 0,5 s empfohlen.
+- **Gate vor dem Developer** (durch die Doku abgeschwächt, Bestätigung an der eigenen Firmware empfohlen): Steckerwert mit angestecktem Auto messen (`tests/manual/kebap30Test.py --note "Auto gesteckt"`), erwartet Bit 2 gesetzt (5 oder 7); möglichst auch bei gesperrter Box (`ena 0`).
+- Tests (Fakes): Status 1 + Stecker 3 → nicht verfügbar, `isconnected` 0, Session zurückgesetzt; Status 1 + Stecker 5/7 → verfügbar; Status 5 + Stecker 3 → nicht verfügbar, Status 5 + Stecker 7 → verfügbar (Review); Status 2/3 liest den Stecker nicht; Status 2/3 und > 500 W → verfügbar; Status- bzw. Steckerlesefehler → verfügbar, eine Warnung; Modbus-Connect-Fehler → nicht verfügbar; nach „kein Fahrzeug“ sendet ein Start wieder `ena 1`/`curr 6000`; Klemmung 6–32 A, bei nicht verfügbarer Box `errorcode` 1 ohne UDP; optional Manager mit `FakeWallbox`: 3 Zyklen nicht verfügbar → DISABLED.
+- Offen (Tester, niedrig): End-to-end-Test über den Manager (3 Zyklen nicht verfügbar → DISABLED) fehlt; nur Controller getestet.

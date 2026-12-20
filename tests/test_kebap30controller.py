@@ -95,9 +95,9 @@ def udp(monkeypatch):
     return FakeSocket
 
 
-def _idle(keba, status=1):
-    """Configure the fake box: given state register value and 0 mW power."""
-    FakeModbusClient.register_values = {1000: [0, status], 1020: [0, 0]}
+def _idle(keba, status=1, plug=7):
+    """Configure the fake box: given state register value, plug register value (default: vehicle plugged) and 0 mW power."""
+    FakeModbusClient.register_values = {1000: [0, status], 1004: [0, plug], 1020: [0, 0]}
 
 
 def _online(keba):
@@ -201,7 +201,7 @@ def test_status_read_failure_is_not_charging_and_warns_once(keba, caplog):
         keba.readData()
         keba.readData()
     assert keba.isCharging() is False
-    assert len([r for r in caplog.records if r.levelname == "WARNING"]) == 1
+    assert len([r for r in caplog.records if r.levelname == "WARNING" and "Status register" in r.getMessage()]) == 1
 
 
 def test_estimate_does_not_cause_charging(keba, udp):
@@ -262,3 +262,96 @@ def test_state_1_zeroes_power_immediately_after_charge(keba):
     assert keba.last_valid_power == 0
     keba.readData()
     assert keba.isCharging() is False
+
+
+def _poll_twice(keba):
+    """Poll twice so the 2-poll debounce and state resets have taken effect."""
+    keba.readData()
+    return keba.readData()
+
+
+def test_state_1_no_vehicle_plug_3_is_unavailable_and_resets(keba, udp):
+    """State 1 + plug 3 (no vehicle): unavailable, isconnected 0, session and request reset."""
+    _online(keba)
+    keba.setCharging(6, True)
+    _idle(keba, 1, 3)
+    data = _poll_twice(keba)
+    assert keba.isAvailable() is False
+    assert data["isconnected"] == 0
+    assert keba._session_active is False
+    assert keba._charging_requested is False
+    assert keba.setCharging(6, True) == {"errorcode": 1}
+
+
+def test_state_1_vehicle_plugged_stays_available(keba):
+    """State 1 + plug 5 or 7 (car plugged, e.g. after ena 0) stays available to allow a later ena 1."""
+    for plug in (5, 7):
+        _idle(keba, 1, plug)
+        keba.readData()
+        assert keba.isAvailable() is True
+
+
+def test_state_5_follows_plug_register(keba):
+    """State 5 (suspended) + plug 3 is unavailable, + plug 7 is available."""
+    _idle(keba, 5, 3)
+    keba.readData()
+    assert keba.isAvailable() is False
+    _idle(keba, 5, 7)
+    keba.readData()
+    assert keba.isAvailable() is True
+
+
+def test_state_2_and_3_do_not_read_plug_register(keba):
+    """State 2/3 imply a vehicle: register 1004 is not read and the box stays available."""
+    for state in (2, 3):
+        FakeModbusClient.calls = []
+        _idle(keba, state, 0)
+        keba.readData()
+        assert all(call[0] != 1004 for call in FakeModbusClient.calls)
+        assert keba.isAvailable() is True
+
+
+def test_power_above_500w_keeps_available_despite_plug(keba):
+    """Measured power above 500 W means a vehicle, independent of the plug value."""
+    _idle(keba, 5, 0)
+    FakeModbusClient.register_values[1020] = [0, 3_500_000]
+    keba.readData()
+    assert keba.isAvailable() is True
+
+
+def test_plug_read_failure_stays_available_and_warns_once(keba, caplog):
+    """An unreadable plug register means unknown: box stays available, one warning only."""
+    _idle(keba, 1)
+    del FakeModbusClient.register_values[1004]
+    with caplog.at_level("WARNING"):
+        keba.readData()
+        keba.readData()
+    assert keba.isAvailable() is True
+    assert len([r for r in caplog.records if r.levelname == "WARNING" and "Plug register" in r.getMessage()]) == 1
+
+
+def test_status_read_failure_with_no_vehicle_plug_is_unavailable(keba):
+    """An unreadable status does not count as 2/3; plug 3 then decides: unavailable."""
+    FakeModbusClient.register_values = {1004: [0, 3], 1020: [0, 0]}
+    keba.readData()
+    assert keba.isAvailable() is False
+
+
+def test_connect_failure_is_unavailable(keba, monkeypatch):
+    """Modbus not reachable: offline as before."""
+    monkeypatch.setattr(FakeModbusClient, "connect", lambda self: False)
+    keba.readData()
+    assert keba.isAvailable() is False
+
+
+def test_start_after_no_vehicle_sends_ena_1_again(keba, udp):
+    """After a no-vehicle reset and a re-plug, a start sends ena 1 and curr 6000 again."""
+    _online(keba)
+    keba.setCharging(6, True)
+    _idle(keba, 1, 3)
+    _poll_twice(keba)
+    _idle(keba, 1, 7)
+    keba.readData()
+    udp.sent = []
+    keba.setCharging(6, True)
+    assert udp.sent[:2] == [b"ena 1", b"curr 6000"]
