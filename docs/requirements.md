@@ -166,7 +166,8 @@ Vorlage: `docs/mockups/ui-mockup.html` (Abschnitt Dashboard). US-8 wird dadurch 
 - Der Owner hat alle deutschen Texte bestätigt, auch die geänderte Meldung bei deaktivierter Steuerung (US-6 nannte früher den englischen Text).
 - Das Google-Chart wird durch ein eigenes SVG ersetzt (US-10), damit der Verlauf wie im Mockup aussieht.
 
-### US-10: Startseiten-Chart als eigenes SVG nach Mockup   [offen]
+### US-10: Startseiten-Chart als eigenes SVG nach Mockup   [zurückgenommen]
+Zurückgenommen auf Owner-Wunsch: Das Google-Chart ist wieder aktiv, im Stil des Mockups (AreaChart mit `areaOpacity` 0.15, Farben grün/rot/orange, dunkler Hintergrund, Achsen in gedämpftem Grau 11 px). Der Verlauf nach unten transparent ist damit nur näherungsweise wie im Mockup.
 **Als** Nutzer **möchte ich** den Leistungsverlauf so sehen wie im Mockup (Fläche mit Verlauf nach unten), **damit** das Diagramm zur übrigen Oberfläche passt.
 
 **Fertig, wenn:**

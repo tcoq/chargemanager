@@ -7,111 +7,80 @@
 	<link href="{{ url_for('static', filename='css/style.css') }}"" rel="stylesheet" type="text/css">
     <title>Charge control</title>
 	<script src="https://code.jquery.com/jquery-latest.min.js"></script>
+    <script type="text/javascript" src="https://www.gstatic.com/charts/loader.js"></script>
+
     <script type="text/javascript">
-	
-      // Draws the power chart as inline SVG (no external library), styled like docs/mockups/ui-mockup.html.
-      // Data comes from the server as before: row[0] time, row[1] production, row[2] consumption,
-      // row[3] charging (only valid when row[4] == 1).
+      // Load the Visualization API and the corechart package
+      google.charts.load('current', {'packages':['corechart']});
+
+      // Set a callback for when the API is loaded
+      google.charts.setOnLoadCallback(this.drawChart.bind(this));
+
+      // Google chart, restored on owner request; styled like the mockup (area fill, dark theme)
       function drawChart() {
-		var container = document.getElementById("chart_div");
-		if (!container) {
-			return;
-		}
-		var rows = [];
-		try {
-			rows = JSON.parse({{tempdata|tojson|safe}});
-		} catch (e) {
-			rows = [];
-		}
-		// No data (or unparsable data): leave the chart empty instead of throwing
-		if (!rows || rows.length == 0) {
-			container.innerHTML = "";
-			return;
-		}
+		chartType = "AreaChart";
+		containerId = "chart_div";
+		var options = {
+		interpolateNulls: true,
+		chartArea: {
+			height: 'auto',
+			width: 'auto'
+		},
+		height: 220,
+		width: '100%',
+		lineWidth: 3,
+		areaOpacity: 0.15,
+		series: {
+			0: { color: '#3ddc97' },
+			1: { color: '#ff6b7a' },
+			2: { color: '#ffb547' }
+		},
+		hAxis: {
+		  title: '',
+		  format: 'HH:mm',
+		  titleTextStyle: {color: '#8a8fa8', fontSize: 11},
+		  textStyle: {color: '#8a8fa8', fontSize: 11},
+		  gridlines: { color: 'transparent' },
+		},
+		vAxis: {
+		  title: '',
+		  format: '0',
+		  titleTextStyle: {color: '#8a8fa8', fontSize: 11},
+		  textStyle: {color: '#8a8fa8', fontSize: 11},
+		  gridlines: { color: '#2a2d40' },
+		  baselineColor: '#2a2d40'
+		},
+		legend: {position: 'none'},
+		backgroundColor: '#1e2030'
+		};
 
-		// The SVG is drawn in real pixels (no preserveAspectRatio stretching) so text stays undistorted
-		var width = container.clientWidth > 0 ? container.clientWidth : 600;
-		var height = 220;
-		var padLeft = 8, padRight = 28, padTop = 10, padBottom = 24;
-		var plotWidth = width - padLeft - padRight;
-		var plotHeight = height - padTop - padBottom;
+		data = new google.visualization.DataTable();
+		data.addColumn('datetime', 'Date');
+		data.addColumn('number', 'Production');
+		data.addColumn('number', 'Consumption');
+		data.addColumn('number', 'Charging');
 
-		var points = [];
-		for (var i = 0; i < rows.length; i++) {
-			var row = rows[i];
-			var time = new Date(String(row[0]).replace(/-/g, "/")).getTime();
-			if (isNaN(time)) {
-				continue;
+		$.each(JSON.parse({{tempdata|tojson|safe}}), function(index, row) {
+			var chargingrange = 0;
+			if (row[4] == 1) {
+				chargingrange = row[3];
 			}
-			// Charging counts only while the wallbox is really charging (column 4 == 1), as before
-			var charging = (row[4] == 1) ? Number(row[3]) : 0;
-			points.push({t: time, pv: Number(row[1]) || 0, load: Number(row[2]) || 0, ev: charging || 0});
-		}
-		if (points.length == 0) {
-			container.innerHTML = "";
-			return;
-		}
+			data.addRow([
+			new Date(row[0].replace(/-/g, "/")),
+			(row[1]), (row[2]), chargingrange
+			]);
+		});
 
-		// X axis starts at midnight of the first day so 00:00 and 12:00 are always labelled in place
-		var first = new Date(points[0].t);
-		var tMin = new Date(first.getFullYear(), first.getMonth(), first.getDate()).getTime();
-		var tMax = points[points.length - 1].t;
-		if (tMax <= tMin) {
-			tMax = tMin + 3600000;
-		}
-		var vMax = 100;
-		for (var j = 0; j < points.length; j++) {
-			vMax = Math.max(vMax, points[j].pv, points[j].load, points[j].ev);
-		}
-		// Round the top up to a clean value so the gridlines are evenly spaced
-		var step = Math.pow(10, Math.floor(Math.log(vMax) / Math.LN10));
-		vMax = Math.ceil(vMax / step) * step;
+		var dateFormatter = new google.visualization.DateFormat({pattern: 'HH:mm'});
+		dateFormatter.format(data, 0);
 
-		function px(t) { return padLeft + (t - tMin) / (tMax - tMin) * plotWidth; }
-		function py(v) { return padTop + plotHeight - (Math.max(v, 0) / vMax) * plotHeight; }
-		function linePath(key) {
-			var d = "";
-			for (var k = 0; k < points.length; k++) {
-				d += (k == 0 ? "M" : "L") + px(points[k].t).toFixed(1) + "," + py(points[k][key]).toFixed(1) + " ";
-			}
-			return d;
-		}
-		function pad2(n) { return (n < 10 ? "0" : "") + n; }
-		function label(t) { var dt = new Date(t); return pad2(dt.getHours()) + ":" + pad2(dt.getMinutes()); }
-
-		var svg = '<svg viewBox="0 0 ' + width + ' ' + height + '" width="100%" height="' + height + '" aria-label="Diagramm Leistung">';
-		svg += '<defs><linearGradient id="gPv" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#3ddc97" stop-opacity=".35"/><stop offset="1" stop-color="#3ddc97" stop-opacity="0"/></linearGradient></defs>';
-
-		// Faint horizontal grid lines
-		svg += '<g stroke="rgba(255,255,255,0.06)" stroke-width="1">';
-		for (var g = 0; g <= 4; g++) {
-			var gy = padTop + plotHeight * g / 4;
-			svg += '<line x1="' + padLeft + '" y1="' + gy.toFixed(1) + '" x2="' + (width - padRight) + '" y2="' + gy.toFixed(1) + '"/>';
-		}
-		svg += '</g>';
-
-		// Production: filled area fading out downwards, then the line on top
-		var base = padTop + plotHeight;
-		var area = linePath("pv") + "L" + px(points[points.length - 1].t).toFixed(1) + "," + base + " L" + px(points[0].t).toFixed(1) + "," + base + " Z";
-		svg += '<path d="' + area + '" fill="url(#gPv)"/>';
-		svg += '<path d="' + linePath("pv") + '" fill="none" stroke="#3ddc97" stroke-width="3" stroke-linejoin="round"/>';
-		svg += '<path d="' + linePath("load") + '" fill="none" stroke="#ff6b7a" stroke-width="2.5" stroke-linejoin="round"/>';
-		svg += '<path d="' + linePath("ev") + '" fill="none" stroke="#ffb547" stroke-width="3" stroke-linejoin="round"/>';
-
-		// Time axis labels: 00:00, 12:00 (if data reaches it) and the end of the data
-		svg += '<g fill="#8a8fa8" font-size="11" font-family="inherit">';
-		svg += '<text x="' + padLeft + '" y="' + (height - 6) + '">' + label(tMin) + '</text>';
-		var noon = tMin + 12 * 3600000;
-		if (noon < tMax - 2 * 3600000) {
-			svg += '<text x="' + px(noon).toFixed(1) + '" y="' + (height - 6) + '" text-anchor="middle">12:00</text>';
-		}
-		svg += '<text x="' + (width - padRight) + '" y="' + (height - 6) + '" text-anchor="end">' + label(tMax) + '</text>';
-		svg += '</g></svg>';
-
-		container.innerHTML = svg;
+		google.visualization.drawChart({
+			"containerId": containerId,
+			"dataTable": data,
+			"chartType": chartType,
+			"options": options
+		});
       }
-      window.addEventListener("load", drawChart);
-      window.addEventListener("resize", drawChart);
     </script>
 	<script>
 	// self executing function here

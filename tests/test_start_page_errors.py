@@ -16,6 +16,6 @@ def test_start_page_survives_failing_chart_query(db, monkeypatch):
 
     assert response.status_code == 200
     html = response.get_data(as_text=True)
-    match = re.search(r"JSON\.parse\((.*)\);", html)
+    match = re.search(r"JSON\.parse\((\".*?\")\)", html)
     assert match is not None
     assert json.loads(json.loads(match.group(1))) == []

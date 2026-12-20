@@ -271,7 +271,7 @@ mark{
 	font-size: 14px; border-radius: 12px; display: flex; flex-direction: column;
 	align-items: center; justify-content: center;
 }
-.dashboard .d-modes .checkbox-tools + label .ico { font-size: 22px; padding-bottom: 4px; line-height: 28px; }
+.dashboard .d-modes .checkbox-tools + label .ico { display: block; font-size: 22px; padding-bottom: 4px; line-height: 28px; }
 /* Mockup shows mode names in normal case, the global label rule uppercases them */
 .dashboard .d-modes .checkbox-tools + label { text-transform: none; letter-spacing: 0; }
 .dashboard .d-modes .checkbox-tools + label::before { border-radius: 12px; }
