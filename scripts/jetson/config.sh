@@ -28,8 +28,10 @@ check_ssh() {
 start_container() {
   rsh "docker run -d --name $CONTAINER --restart no --network host --volume $REMOTE_DIR/data:/data $IMAGE:$1" >/dev/null
 }
+# Why -t 8: the app stops fast on SIGTERM, 8 s is enough grace before SIGKILL and saves time on every deploy.
+# $1 (optional): shell snippet (must end with ";") that runs in the SAME ssh call before the stop - saves one ssh round trip.
 stop_container() {
-  rsh "docker stop -t 10 $CONTAINER >/dev/null 2>&1; docker rm $CONTAINER >/dev/null 2>&1; true"
+  rsh "${1:-}docker stop -t 8 $CONTAINER >/dev/null 2>&1; docker rm $CONTAINER >/dev/null 2>&1; true"
 }
 # HTTP-Statuscode der Weboberfläche, vom PC aus abgefragt (auf dem Jetson ist curl nicht installiert). 000 = keine Antwort.
 # Die Weboberfläche braucht oft ~10 s pro Antwort, daher großzügiger Timeout. (curl gibt bei Fehlern selbst 000 aus.)

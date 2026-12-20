@@ -9,8 +9,8 @@ source scripts/jetson/config.sh
 MODE="${1:-preview}"
 check_ssh
 
-old_hash_images() {  # alle Hash-Tags außer latest/previous und außer den letzten $KEEP_HASH_IMAGES
-  rsh "docker images --format '{{.Tag}}' $IMAGE | grep -vE '^(latest|previous|<none>)\$' | tail -n +$((KEEP_HASH_IMAGES+1))"
+old_hash_images() {  # alle Hash-Tags außer latest/previous/deps und außer den letzten $KEEP_HASH_IMAGES
+  rsh "docker images --format '{{.Tag}}' $IMAGE | grep -vE '^(latest|previous|deps|<none>)\$' | tail -n +$((KEEP_HASH_IMAGES+1))"
 }
 
 if [ "$MODE" = preview ]; then
@@ -28,6 +28,7 @@ fi
 
 BEFORE=$(rsh "df -Pm / | awk 'NR==2{print \$4}'")
 # Stufe 1
+# Note: the tag :deps (builder stage, see deploy.sh) is tagged, so image prune keeps it and with it the pip-install layers.
 rsh "docker container prune -f >/dev/null 2>&1; docker image prune -f >/dev/null 2>&1; docker builder prune -f >/dev/null 2>&1; true"
 for t in $(old_hash_images); do rsh "docker rmi $IMAGE:$t >/dev/null 2>&1; true"; done
 # Stufe 2

@@ -277,3 +277,14 @@ NRGkick: `available` = `Info.Connected` (`nrgkickcontroller.py:204`, vermutlich 
 - **Gate vor dem Developer** (durch die Doku abgeschwächt, Bestätigung an der eigenen Firmware empfohlen): Steckerwert mit angestecktem Auto messen (`tests/manual/kebap30Test.py --note "Auto gesteckt"`), erwartet Bit 2 gesetzt (5 oder 7); möglichst auch bei gesperrter Box (`ena 0`).
 - Tests (Fakes): Status 1 + Stecker 3 → nicht verfügbar, `isconnected` 0, Session zurückgesetzt; Status 1 + Stecker 5/7 → verfügbar; Status 5 + Stecker 3 → nicht verfügbar, Status 5 + Stecker 7 → verfügbar (Review); Status 2/3 liest den Stecker nicht; Status 2/3 und > 500 W → verfügbar; Status- bzw. Steckerlesefehler → verfügbar, eine Warnung; Modbus-Connect-Fehler → nicht verfügbar; nach „kein Fahrzeug“ sendet ein Start wieder `ena 1`/`curr 6000`; Klemmung 6–32 A, bei nicht verfügbarer Box `errorcode` 1 ohne UDP; optional Manager mit `FakeWallbox`: 3 Zyklen nicht verfügbar → DISABLED.
 - Offen (Tester, niedrig): End-to-end-Test über den Manager (3 Zyklen nicht verfügbar → DISABLED) fehlt; nur Controller getestet.
+
+### US-14: Deployment beschleunigen   [✅ fertig – Wirkung auf dem Jetson noch nicht gemessen]
+**Als** Entwickler **möchte ich**, dass `deploy.sh` schneller durchläuft, **damit** Änderungen schneller live sind, ohne die Sicherheitsabfragen (Ladevorgang, Healthcheck, Rollback) zu lockern.
+
+**Fertig, wenn:**
+- [x] Der Builder-Stage (`pip install`) wird als Tag `:deps` gebaut und mit `--cache-from` für den Hauptbuild genutzt; `cleanup.sh` löscht `:deps` nicht. Build-Fehler (auch des deps-Builds) → „Container nicht angefasst“, Exit 4.
+- [x] Preflight (SSH-Test, freier Platz, Docker-Version) in einem SSH-Aufruf; Meldungen und Exit-Codes (2 SSH) unverändert.
+- [x] Der Status-Abruf (`/api/status`) läuft parallel zu Transfer/Build und wird vor dem Containertausch ausgewertet; `charging=true` ohne `--force` → Abbruch (Exit 3) vor jedem Stoppen (`:latest` wird auf `:previous` zurückgesetzt).
+- [x] Stoppen alter und benannter Container in einem SSH-Aufruf; Stop-Timeout `-t 10` → `-t 8`.
+- [x] Healthcheck-Wartezeiten unverändert (keine redundanten SSH-Aufrufe vorhanden).
+- Prüfung nur mit `bash -n`; Skripte wurden nicht ausgeführt.

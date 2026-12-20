@@ -14,18 +14,22 @@ DIRTY=$(git status --short | grep -v '^??' | wc -l)
 [ "$DIRTY" -gt 0 ] && info "HINWEIS: $DIRTY uncommittete Änderung(en) – deployt wird nur Commit $HASH."
 
 info "Preflight..."
-check_ssh
-FREE=$(rsh "df -Pm / | awk 'NR==2{print \$4}'")
+# Why one ssh call: every ssh connection costs a full handshake (no ControlMaster on Windows OpenSSH).
+# Output lines: 1 = "ok" (ssh works), 2 = free MB, 3 = docker version or NODOCKER.
+PRE=$(rsh "echo ok; df -Pm / | awk 'NR==2{print \$4}'; docker --version 2>/dev/null || echo NODOCKER" 2>/dev/null)
+[ "$(echo "$PRE" | sed -n 1p)" = "ok" ] || die "SSH zu $JETSON nicht möglich (Key/Hostkey/Netz). Siehe docs/jetson.md, Abschnitt SSH-Einrichtung." 2
+FREE=$(echo "$PRE" | sed -n 2p)
 [ "${FREE:-0}" -lt "$MIN_FREE_MB" ] && info "WARNUNG: nur $FREE MB frei (< $MIN_FREE_MB MB) – Cleanup läuft nach dem Build; bei Build-Fehler erst /jetson-cleanup."
-rsh 'docker --version' || die "Docker auf dem Jetson nicht verfügbar (Gruppe 'docker'?)"
+PRE_DOCKER=$(echo "$PRE" | sed -n 3p)
+[ -n "$PRE_DOCKER" ] && [ "$PRE_DOCKER" != "NODOCKER" ] || die "Docker auf dem Jetson nicht verfügbar (Gruppe 'docker'?)"
+echo "$PRE_DOCKER"
 
-STATUS=$(curl -s -m 25 "http://$JETSON_HOST:$WEB_PORT/api/status" 2>/dev/null || true)
-if echo "$STATUS" | grep -q '"charging": *true'; then
-  [ "$FORCE" -eq 1 ] || die "LADEVORGANG AKTIV – Deploy abgebrochen (mit --force trotzdem, nur nach Rückfrage beim User)." 3
-  info "Ladevorgang aktiv, --force gesetzt."
-elif ! echo "$STATUS" | grep -q '"charging"'; then
-  info "HINWEIS: Ladestatus unbekannt (/api/status liefert kein 'charging' bzw. 403 wegen Secret, siehe US-2)."
-fi
+# Why in the background: the status request can take ~10-25 s; it runs during transfer/build and is evaluated
+# BEFORE anything is stopped (see "Ladestatus auswerten" below), so the safety check is unchanged, just not serial.
+STATUS_FILE=$(mktemp)
+curl -s -m 25 "http://$JETSON_HOST:$WEB_PORT/api/status" >"$STATUS_FILE" 2>/dev/null &
+STATUS_PID=$!
+trap 'kill "$STATUS_PID" 2>/dev/null; rm -f "$STATUS_FILE"' EXIT
 
 info "Übertrage Commit $HASH..."
 rsh "rm -rf $REMOTE_DIR/build_ctx && mkdir -p $REMOTE_DIR/build_ctx" || die "Zielverzeichnis nicht anlegbar"
@@ -36,14 +40,30 @@ git -c core.autocrlf=false -c core.eol=lf archive HEAD dockerfile requirements.t
 info "Build (kann auf dem Nano einige Minuten dauern)..."
 rsh "docker image inspect $IMAGE:latest >/dev/null 2>&1 && docker tag $IMAGE:latest $IMAGE:previous; true"
 # Why: no BuildKit here - the Nano's Docker 24 has no buildx plugin, so DOCKER_BUILDKIT=1 aborts the build.
-rsh "cd $REMOTE_DIR/build_ctx && docker build -f dockerfile -t $IMAGE:$HASH -t $IMAGE:latest ." || {
+# Why a separate :deps build: cleanup.sh runs "docker image prune" after every deploy and would delete the untagged
+# builder stage (pip install) each time. The tagged :deps image keeps those layers, so pip install is cached.
+# --cache-from points the classic builder (no BuildKit) at it explicitly.
+rsh "cd $REMOTE_DIR/build_ctx && docker build --target builder -f dockerfile -t $IMAGE:deps . && docker build --cache-from $IMAGE:deps -f dockerfile -t $IMAGE:$HASH -t $IMAGE:latest ." || {
   rsh "docker image inspect $IMAGE:previous >/dev/null 2>&1 && docker tag $IMAGE:previous $IMAGE:latest; true"
   die "Build fehlgeschlagen – laufender Container wurde nicht angefasst." 4; }
 
+# Ladestatus auswerten: wait for the background request; nothing has been stopped yet, so aborting here is safe.
+wait "$STATUS_PID" 2>/dev/null
+STATUS=$(cat "$STATUS_FILE")
+if echo "$STATUS" | grep -q '"charging": *true'; then
+  if [ "$FORCE" -ne 1 ]; then
+    # Why: the build already moved :latest to the new image; restore it so :previous keeps meaning "the running image" on the next deploy.
+    rsh "docker image inspect $IMAGE:previous >/dev/null 2>&1 && docker tag $IMAGE:previous $IMAGE:latest; true"
+    die "LADEVORGANG AKTIV – Deploy abgebrochen (mit --force trotzdem, nur nach Rückfrage beim User)." 3
+  fi
+  info "Ladevorgang aktiv, --force gesetzt."
+elif ! echo "$STATUS" | grep -q '"charging"'; then
+  info "HINWEIS: Ladestatus unbekannt (/api/status liefert kein 'charging' bzw. 403 wegen Secret, siehe US-2)."
+fi
+
 info "Tausche Container aus..."
-# Alte, unbenannte Container aus dem manuellen Betrieb ebenfalls stoppen.
-rsh "ids=\$(docker ps -q --filter ancestor=$IMAGE:previous); [ -n \"\$ids\" ] && docker stop -t 10 \$ids >/dev/null && docker rm \$ids >/dev/null; true"
-stop_container
+# Alte, unbenannte Container aus dem manuellen Betrieb ebenfalls stoppen (im selben ssh-Aufruf wie der Stop des benannten Containers).
+stop_container "ids=\$(docker ps -q --filter ancestor=$IMAGE:previous); [ -n \"\$ids\" ] && docker stop -t 8 \$ids >/dev/null && docker rm \$ids >/dev/null; "
 start_container latest || die "Container-Start fehlgeschlagen" 5
 
 if healthcheck; then
