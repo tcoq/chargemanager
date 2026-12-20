@@ -199,14 +199,21 @@
 	</script>
 </head>
 <body onload="loadData()">
+<!-- Top bar from docs/mockups/ui-mockup.html; the links keep the access secret like before -->
+<header class="app-header">
+	<div class="app-brand"><span class="app-dot"></span>Chargemanager</div>
+	<nav class="app-nav">
+		<a href="/?secret={{secret}}">Dashboard</a>
+		<a href="/settings?secret={{secret}}" class="active">Einstellungen</a>
+	</nav>
+</header>
 <div class="content settings-page">
-	<div class="s-title">SETTINGS <a href="/?secret={{secret}}" class="uil uil-home"></a></div>
 	<h3 class="s-notice">{{notice}}</h3>
 	<form name="settingsForm" method="POST">
 		<div class="s-grid">
 			<!-- Wallbox cards come first in the HTML (not via CSS order) so they are on top on every screen size -->
 			<div class="s-card">
-				<h3>WALLBOXES</h3>
+				<h3 class="s-green">WALLBOXES</h3>
 				<label class="s-toggle"><span class="s-name">Control enabled</span><span class="s-state"></span>
 					<input type="checkbox" class="s-flag-cb" data-target="controlEnabled"><span class="s-track"></span></label>
 				<input type="number" class="s-flag" id="controlEnabled" name="controlEnabled" value="{{settings['controlEnabled']}}">
@@ -214,7 +221,7 @@
 					<input type="number" id="chargingphases" name="chargingphases" value="{{settings['chargingphases']}}"></div>
 			</div>
 			<div class="s-card">
-				<h3>NRGKICK</h3>
+				<h3 class="s-green">NRGKICK</h3>
 				<div class="s-field"><label>Measurements URL</label>
 					<input type="text" id="measurementsurl" name="measurementsurl" value="{{settings['measurementsurl']}}"></div>
 				<div class="s-field"><label>Settings URL</label>
@@ -223,14 +230,14 @@
 					<input type="text" id="chargerpassword" name="chargerpassword" value="{{settings['chargerpassword']}}"></div>
 			</div>
 			<div class="s-card">
-				<h3>PULSAR WALLBOX</h3>
+				<h3 class="s-green">PULSAR WALLBOX</h3>
 				<div class="s-field"><label>MQTT IP</label>
 					<input type="text" id="mqttip" name="mqttip" value="{{settings['mqttip']}}"></div>
 				<div class="s-field"><label>MQTT Topicname</label>
 					<input type="text" id="pulsarwallboxtopicname" name="pulsarwallboxtopicname" value="{{settings['pulsarwallboxtopicname']}}"></div>
 			</div>
 			<div class="s-card">
-				<h3>KEBA P30 WALLBOX</h3>
+				<h3 class="s-green">KEBA P30 WALLBOX</h3>
 				<div class="s-field"><label>KEBA P30 IP</label>
 					<input type="text" id="kebap30ip" name="kebap30ip" value="{{settings['kebap30ip']}}"></div>
 			</div>
@@ -250,7 +257,7 @@
 					<input type="number" id="batterymaxinput" name="batterymaxinput" value="{{settings['batterymaxinput']}}"></div>
 			</div>
 			<div class="s-card">
-				<h3>TP-LINK SMART PLUG</h3>
+				<h3 class="s-blue">TP-LINK SMART PLUG</h3>
 				<div class="s-field"><label>IP</label>
 					<input type="text" id="plugip" name="plugip" value="{{settings['plugip']}}"></div>
 				<label class="s-toggle"><span class="s-name">Enabled</span><span class="s-state"></span>
@@ -260,7 +267,7 @@
 					<div class="s-two"><input type="text" id="alwaysPlugstartFrom" name="alwaysPlugstartFrom" value="{{settings['alwaysPlugstartFrom']}}"><input type="text" id="alwaysPlugstartTo" name="alwaysPlugstartTo" value="{{settings['alwaysPlugstartTo']}}"></div></div>
 			</div>
 			<div class="s-card">
-				<h3>TP-LINK PV CONTROLLED</h3>
+				<h3 class="s-blue">TP-LINK PV CONTROLLED</h3>
 				<div class="s-field"><label>On at [W]</label>
 					<input type="number" id="plugonpower" name="plugonpower" value="{{settings['plugonpower']}}"></div>
 				<div class="s-field"><label>On at SOC [%]</label>
@@ -272,7 +279,7 @@
 				<input type="number" class="s-flag" id="allowPlugUseBattery" name="allowPlugUseBattery" value="{{settings['allowPlugUseBattery']}}">
 			</div>
 			<div class="s-card">
-				<h3>SOLAREDGE</h3>
+				<h3 class="s-red">SOLAREDGE</h3>
 				<div class="s-field"><label>IP</label>
 					<input type="text" id="seip" name="seip" value="{{settings['seip']}}"></div>
 				<div class="s-field"><label>Modbus port [n]</label>

@@ -121,3 +121,27 @@ Vorlage: `docs/mockups/ui-mockup.html` (Abschnitt Einstellungen).
 **Hinweise für den PO:** `developer` mit Story-Nr. US-7; `tester` danach.
 
 **Dateien:** `templates/settings.html`, `static/css/style.css`.
+
+**Nachtrag (Farben der Überschriften, direkt umgesetzt):** WALLBOXES, NRGKICK, PULSAR WALLBOX und KEBA P30 WALLBOX grün; TP-LINK SMART PLUG und TP-LINK PV CONTROLLED blau; SOLAREDGE rot. Farben wie im Mockup.
+
+### US-8: Startseite nach Mockup umbauen   [offen]
+**Als** Nutzer **möchte ich** auf der Startseite die Werte und Lademodi übersichtlich in Karten sehen, **damit** ich den Ladezustand schneller erfasse.
+
+Vorlage: `docs/mockups/ui-mockup.html` (Abschnitt Dashboard), nur mit Daten, die die Startseite heute schon hat.
+
+**Fertig, wenn:**
+- [ ] Die Werte (Produktion, Verbrauch, Laden, Batterie-SOC) stehen als Kacheln mit großer Zahl und kleiner Einheit, mit Farbe je Thema wie im Mockup.
+- [ ] Die Lademodus-Buttons (Disabled/Slow/Fast/Tracked) sind als Kachelraster dargestellt; der aktive Modus ist deutlich hervorgehoben. Logik und Formular (`/chargemode`, Radio-Felder und IDs) bleiben unverändert.
+- [ ] Die Zeilen Netz, Batterie-Leistung, Temperatur, Wechselrichter-Status und Ladeleistung stehen in einer Karte „Netz & System“.
+- [ ] Das Diagramm bleibt der Google-Chart mit Daten aus `tempdata`; Achsen- und Titelschrift werden verkleinert (aktuell 30 px), damit es zur Karte passt.
+- [ ] Die Anzeigen „Charge control disabled in settings“, „Offline“ und die Wallbox-Anzeige (`loadText()`) funktionieren weiter wie vorher.
+- [ ] Keine Änderung an Python-Code oder Ladelogik; `pytest` bleibt grün.
+- [ ] Kein neues Framework; reines HTML/CSS/JS im bestehenden Stil.
+
+**Offen:**
+- Die Zeile „Verbunden mit: NRGkick Gen2“ aus dem Mockup braucht den Wallbox-Namen. Die Startseite hat diesen Wert heute nicht. Entscheidung vor Umsetzung: weglassen, oder eigene Story für die Datenquelle.
+- Der Batterie-Kachelwert im Mockup (82 %) entspricht dem SOC aus `row[6]`. Bestätigen.
+
+**Hinweise für den PO:** Reine Template-/CSS-Änderung, `architect` nicht nötig. `developer` mit US-8; `tester` danach.
+
+**Dateien:** `templates/index.html`, `static/css/style.css`.

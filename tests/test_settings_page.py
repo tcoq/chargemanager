@@ -51,7 +51,8 @@ def test_flag_fields_are_number_inputs_with_toggle(db, monkeypatch, tmp_path):
 def test_wallbox_cards_come_first_and_log_is_last(db, monkeypatch, tmp_path):
     """Wallbox cards precede the other cards in the HTML; the log sits after the form."""
     html = _settingsHtml(db, monkeypatch, tmp_path)
-    order = [html.index(f"<h3>{title}</h3>") for title in
+    # Headings may carry a color class (<h3 class="s-green">), so match the tag loosely
+    order = [re.search(rf"<h3[^>]*>{re.escape(title)}</h3>", html).start() for title in
              ["WALLBOXES", "NRGKICK", "PULSAR WALLBOX", "KEBA P30 WALLBOX", "PV TRACKING", "SOLAREDGE", "WEB", "LOG"]]
     assert order == sorted(order)
     assert html.index("</form>") < html.index("<textarea")

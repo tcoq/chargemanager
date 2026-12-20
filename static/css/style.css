@@ -234,3 +234,73 @@ mark{
 	font: 13px ui-monospace, Consolas, monospace;
 }
 .settings-page .s-log { margin-bottom: 30px; }
+/* Colored section headings: green = wallbox control, blue = TP-Link, red = SolarEdge.
+   Colors match the mockup (PV green, house blue, grid red). */
+.settings-page .s-card h3.s-green { color: #3ddc97; }
+.settings-page .s-card h3.s-blue { color: #5b9cff; }
+.settings-page .s-card h3.s-red { color: #ff6b7a; }
+
+/* ==========================================================
+   Start page (US-8), card layout from docs/mockups/ui-mockup.html.
+   Scoped to .dashboard / .d-* so the settings page is unaffected.
+   ========================================================== */
+.dashboard { font-size: 16px; max-width: 1100px; margin: 0 auto; padding-top: 16px; }
+.dashboard h2.card { margin-bottom: 16px; }
+.dashboard .d-card {
+	background: #1e2030; border: 1px solid rgba(255,255,255,0.06); border-radius: 14px;
+	padding: 18px; margin-bottom: 16px; box-shadow: 0 6px 24px rgba(0,0,0,0.25);
+}
+.dashboard .d-card h2 {
+	font-size: 13px; text-transform: uppercase; letter-spacing: 1px;
+	color: #8a8fa8; margin: 0 0 12px; font-weight: 600;
+}
+.dashboard .d-kpis { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-bottom: 16px; }
+@media (min-width: 640px) { .dashboard .d-kpis { grid-template-columns: repeat(4, 1fr); } }
+.dashboard .d-kpi { background: #1e2030; border: 1px solid rgba(255,255,255,0.06); border-radius: 14px; padding: 14px; }
+.dashboard .d-label { color: #8a8fa8; font-size: 13px; display: flex; align-items: center; gap: 6px; }
+.dashboard .d-swatch { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.dashboard .d-value { font-size: 28px; font-weight: 700; margin-top: 4px; }
+.dashboard .d-value small { font-size: 14px; color: #8a8fa8; font-weight: 500; margin-left: 4px; }
+.dashboard .d-value .uil { font-size: 20px; margin-left: 6px; }
+/* Mode tiles: the radio inputs are hidden off-screen by the global rule, so the labels
+   become the grid items. */
+.dashboard .d-modes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+@media (min-width: 640px) { .dashboard .d-modes { grid-template-columns: repeat(4, 1fr); } }
+.dashboard .d-modes .checkbox-tools + label {
+	width: auto; height: auto; min-height: 84px; margin: 0; padding: 14px 10px;
+	font-size: 14px; border-radius: 12px; display: flex; flex-direction: column;
+	align-items: center; justify-content: center;
+}
+.dashboard .d-modes .checkbox-tools + label .uil { font-size: 22px; padding-bottom: 4px; }
+.dashboard .d-modes .checkbox-tools + label::before { border-radius: 12px; }
+/* Active mode: clearly highlighted with the mockup gradient and a glow */
+.dashboard .d-modes .checkbox-tools:checked + label::before {
+	background-image: linear-gradient(135deg, #2f7cff, #1fb6a6);
+}
+.dashboard .d-modes .checkbox-tools:checked + label { box-shadow: 0 6px 18px rgba(47,124,255,.35); }
+.dashboard .d-row {
+	display: flex; justify-content: space-between; align-items: center; gap: 12px;
+	padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,0.06); font-weight: 600;
+}
+.dashboard .d-row:last-child { border-bottom: 0; }
+.dashboard .d-row span:first-child { color: #8a8fa8; font-weight: 400; }
+
+/* ==========================================================
+   Top bar shared by index.html and settings.html (mockup header).
+   Scoped to .app-* so the rest of the page styling is unchanged.
+   ========================================================== */
+.app-header {
+	position: sticky; top: 0; z-index: 10;
+	display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+	padding: 14px 20px; background: rgba(20,21,28,0.9);
+	border-bottom: 1px solid rgba(255,255,255,0.06);
+	font-family: 'Poppins', sans-serif; font-size: 16px; font-weight: 600;
+}
+.app-brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: .3px; color: #e8e9f0; }
+.app-dot { width: 10px; height: 10px; border-radius: 50%; background: #3ddc97; box-shadow: 0 0 10px #3ddc97; }
+.app-nav { display: flex; gap: 6px; background: #1e2030; padding: 4px; border-radius: 10px; }
+.app-nav a {
+	color: #8a8fa8; padding: 8px 14px; border-radius: 8px; min-height: 40px;
+	display: inline-flex; align-items: center; text-decoration: none;
+}
+.app-nav a.active { background: #272a3d; color: #e8e9f0; }

@@ -28,7 +28,7 @@
 			height: 'auto',
 			width: 'auto'
 		},
-		height:500,
+		height:300,
 		width:'100%',
 		lineWidth: 4,
 		series: {
@@ -39,18 +39,18 @@
 		hAxis: {
 		  title: '',
 		  format: 'HH:mm',
-		  titleTextStyle:{color: '#ffffff',fontSize: 30},
-		  textStyle:{color: '#ffffff', fontSize: 30},
+		  titleTextStyle:{color: '#ffffff',fontSize: 14},
+		  textStyle:{color: '#ffffff', fontSize: 14},
 		  gridlines: { color: 'transparent'},
 		},
 		vAxis: {
 		  title: 'Watt',
 		  format: '0',
-		  titleTextStyle:{color: '#ffffff',fontSize: 30},
-		  textStyle:{color: '#ffffff', fontSize: 30}
+		  titleTextStyle:{color: '#ffffff',fontSize: 14},
+		  textStyle:{color: '#ffffff', fontSize: 14}
 		},
 		legend: {position: 'none'},
-        backgroundColor: '#1e1e2f'
+        backgroundColor: '#1e2030'
 		};
 		
 		data = new google.visualization.DataTable();
@@ -192,32 +192,61 @@
 </script>
 </head>
 <body onload="loadText()">
-<div class="content">
+<!-- Top bar from docs/mockups/ui-mockup.html; the links keep the access secret like before -->
+<header class="app-header">
+	<div class="app-brand"><span class="app-dot"></span>Chargemanager</div>
+	<nav class="app-nav">
+		<a href="/?secret={{secret}}" class="active">Dashboard</a>
+		<a href="/settings?secret={{secret}}">Einstellungen</a>
+	</nav>
+</header>
+<div class="content dashboard">
 	<center>
-	<h2 class="card" style="color:var(--grey);font-size:36px"><div>CHARGEMANAGER <a href="/settings?secret={{secret}}" class="uil uil-setting"></a></div></h2>
-	<div id="chart_div"></div>
-	<br>
-	<form action="/chargemode" method="POST" class="form-inline" id="chargemodeform">
-		<input class="checkbox-tools" type="radio" id="disabledcharging" name="chargemode" value="0" onchange='this.form.submit();' {{disabledcharging}}>
-		<label class="for-checkbox-tools" for="disabledcharging" id="disabledcharginglabel"><i class="uil uil-moon"></i>Disabled</label>
-		<input class="checkbox-tools" type="radio" id="slowcharging" name="chargemode" value="2" onchange='this.form.submit();' {{slowcharging}}>
-		<label class="for-checkbox-tools" for="slowcharging" id="slowcharginglabel"><i class="uil uil-square"></i>Slow</label>
-		<input class="checkbox-tools" type="radio" id="fastcharging" name="chargemode" value="1" onchange='this.form.submit();' {{fastcharging}}>
-		<label class="for-checkbox-tools" for="fastcharging" id="fastcharginglabel"><i class="uil uil-plane"></i>Fast</label>
-		<input class="checkbox-tools" type="radio" id="trackedcharging" name="chargemode" value="3" onchange='this.form.submit();' {{trackedcharging}}>
-		<label class="for-checkbox-tools" for="trackedcharging" id="trackedcharginglabel"><i class="uil uil-sun"></i>Tracked</label>
-	</form>
-	<br><br>
-	<div id="production" style="color:#1c91c0;">Production: {{row[1]}} Watt</div>
-	<div id="consumption" style="color:#e2431e;">Consumption: {{row[2]}} Watt</div>
-	<div id="charging" style="color:#FE9A2E;">Charging: {{wallboxes[1]}} Watt</div>
-	<br>
-	<div>Grid: {{row[3]}} Watt</div>
-	<div>Battery: {{row[4]}} Watt</div>
-    <div>Battery SOC / SOH: {{row[6]}} % / {{row[7]}} %</div>
-	<div>Temperature: {{row[5]}} C</div>
-	<div id="inverterstatus">-</div>
-	</center>
+	<!-- Card layout (US-8) from docs/mockups/ui-mockup.html; all ids and Jinja values are unchanged because loadText() relies on them -->
+	<div class="d-card">
+		<h2>Power history</h2>
+		<div id="chart_div"></div>
+	</div>
+	<div class="d-kpis">
+		<div class="d-kpi">
+			<div class="d-label"><span class="d-swatch" style="background:#3ddc97"></span>Production</div>
+			<div class="d-value" id="production" style="color:#3ddc97;">{{row[1]}}<small>Watt</small></div>
+		</div>
+		<div class="d-kpi">
+			<div class="d-label"><span class="d-swatch" style="background:#ff6b7a"></span>Consumption</div>
+			<div class="d-value" id="consumption" style="color:#ff6b7a;">{{row[2]}}<small>Watt</small></div>
+		</div>
+		<div class="d-kpi">
+			<div class="d-label"><span class="d-swatch" style="background:#ffb547"></span>Charging</div>
+			<div class="d-value" id="charging" style="color:#ffb547;">{{wallboxes[1]}}<small>Watt</small></div>
+		</div>
+		<div class="d-kpi">
+			<div class="d-label"><span class="d-swatch" style="background:#5b9cff"></span>Battery SOC</div>
+			<div class="d-value" style="color:#5b9cff;">{{row[6]}}<small>%</small></div>
+		</div>
+	</div>
+	<div class="d-card">
+		<h2>Charge mode</h2>
+		<form action="/chargemode" method="POST" class="d-modes" id="chargemodeform">
+			<input class="checkbox-tools" type="radio" id="disabledcharging" name="chargemode" value="0" onchange='this.form.submit();' {{disabledcharging}}>
+			<label class="for-checkbox-tools" for="disabledcharging" id="disabledcharginglabel"><i class="uil uil-moon"></i>Disabled</label>
+			<input class="checkbox-tools" type="radio" id="slowcharging" name="chargemode" value="2" onchange='this.form.submit();' {{slowcharging}}>
+			<label class="for-checkbox-tools" for="slowcharging" id="slowcharginglabel"><i class="uil uil-square"></i>Slow</label>
+			<input class="checkbox-tools" type="radio" id="fastcharging" name="chargemode" value="1" onchange='this.form.submit();' {{fastcharging}}>
+			<label class="for-checkbox-tools" for="fastcharging" id="fastcharginglabel"><i class="uil uil-plane"></i>Fast</label>
+			<input class="checkbox-tools" type="radio" id="trackedcharging" name="chargemode" value="3" onchange='this.form.submit();' {{trackedcharging}}>
+			<label class="for-checkbox-tools" for="trackedcharging" id="trackedcharginglabel"><i class="uil uil-sun"></i>Tracked</label>
+		</form>
+	</div>
+	<div class="d-card">
+		<h2>Grid &amp; system</h2>
+		<div class="d-row"><span>Grid</span><span>{{row[3]}} Watt</span></div>
+		<div class="d-row"><span>Battery</span><span>{{row[4]}} Watt</span></div>
+		<div class="d-row"><span>Battery SOH</span><span>{{row[7]}} %</span></div>
+		<div class="d-row"><span>Temperature</span><span>{{row[5]}} C</span></div>
+		<div class="d-row"><span>Charging power</span><span>{{wallboxes[1]}} Watt</span></div>
+		<div class="d-row"><span id="inverterstatus">-</span></div>
+	</div>
 </div>
 </body>
 </html>
