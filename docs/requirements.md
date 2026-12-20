@@ -46,3 +46,13 @@ Befund: `chargemanagercommon.getActiveWallboxId()` fragt die Spalte `isconnected
 
 **Fertig, wenn:**
 - [x] Abfrage nutzt `connected`; xfail-Marker entfernt; Test für minCharge bei 1/2/3 Phasen ergänzt.
+
+### US-5: Mobile Darstellung der Templates   [in Arbeit]
+**Als** Nutzer **möchte ich** die Weboberfläche auf meinem iPhone gut lesen und bedienen, **damit** Schrift und Layout die volle Displaybreite nutzen.
+
+**Fertig, wenn:**
+- [ ] `templates/index.html` und `templates/settings.html` haben `<meta name="viewport" content="width=device-width, initial-scale=1">`.
+- [ ] `static/css/style.css` enthält eine `@media (max-width: 768px)`-Regel mit lesbarer Grundschrift, volle Breite für Buttons und Eingabefelder.
+- [ ] Auf dem Handy (<600px) wird das Chart mit kleinerer Höhe und Achsenschrift gezeichnet; Desktop-Werte bleiben unverändert.
+- [ ] Settings-Tabelle stapelt Label und Eingabefeld auf kleinen Bildschirmen untereinander.
+- [ ] Keine Änderung an Lade-Logik, Sicherheitsgrenzen oder Python-Code; `pytest` bleibt grün.
