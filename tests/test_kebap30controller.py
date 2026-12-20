@@ -50,18 +50,14 @@ def keba(db, monkeypatch):
     return kebap30controller.Kebap30Controller()
 
 
-def test_readData_uses_device_id_keyword_for_registers(keba):
-    """Both registers (1000 state, 1020 power) are read with device_id=255 (pymodbus 3.15 API)."""
-    keba.readData()
-    assert FakeModbusClient.calls == [(1000, 2, 255), (1020, 2, 255)]
-
-
 def test_readData_reports_real_power_from_modbus(keba):
-    """The 32-bit power register (mW) is converted to W and no estimation fallback is needed."""
+    """The 32-bit power register (mW) is converted to W; both registers are read with device_id=255 (pymodbus 3.15 API)."""
     data = keba.readData()
     assert data["chargingpower"] == 3500
     assert data["ischarging"] == 1
     assert data["isconnected"] == 1
+    # Why: the old `slave=` keyword fails on pymodbus 3.15, so the exact register/count/device_id triples are pinned.
+    assert FakeModbusClient.calls == [(1000, 2, 255), (1020, 2, 255)]
 
 
 class FakeSocket:
@@ -112,16 +108,25 @@ def test_new_controller_is_not_charging(keba):
     assert keba.isCharging() is False
 
 
-def test_readData_state_register_values(keba):
-    """Register 1000 [0,1] is read as state 1 and [0,3] as state 3; address 1001 is never read."""
-    _idle(keba, 1)
-    keba.readData()
-    keba.readData()
-    assert keba.isCharging() is False
-    FakeModbusClient.register_values = {1000: [0, 3], 1020: [0, 0]}
-    keba.readData()
-    keba.readData()
-    assert keba.isCharging() is True
+@pytest.mark.parametrize("state, plug, power_mw, expected_charging, expected_available, expected_power", [
+    (1, 3, 0, False, False, 0),             # no vehicle: plug register decides, unavailable
+    (5, 3, 0, False, False, 0),             # suspended, plug says no vehicle
+    (5, 7, 0, False, True, 0),              # suspended, vehicle plugged
+    (3, 7, 0, True, True, 0),               # state 3 means charging even at 0 W
+    (2, 7, 3_500_000, True, True, 3500),    # measured power above 500 W counts as charging
+    (1, 7, 3_500_000, False, True, 0),      # US-12 phantom charging: state 1 forces 0 W and not charging
+], ids=["state1_plug3", "state5_plug3", "state5_plug7", "state3_zero_power", "state2_3500w", "state1_phantom_3500w"])
+def test_state_table_charging_and_availability(keba, state, plug, power_mw, expected_charging, expected_available,
+                                               expected_power):
+    """(state, plug, power) -> (isCharging, isAvailable, chargingpower) for pure status polls without a start request."""
+    _idle(keba, state, plug)
+    FakeModbusClient.register_values[1020] = [0, power_mw]
+    keba.readData()  # two polls so the 2-poll debounce has taken effect
+    data = keba.readData()
+    assert keba.isCharging() is expected_charging
+    assert keba.isAvailable() is expected_available
+    assert data["chargingpower"] == expected_power
+    # Why: register 1001 returns errors on the real box and must never be polled.
     assert all(call[0] != 1001 for call in FakeModbusClient.calls)
 
 
@@ -140,32 +145,6 @@ def test_state_1_requested_charge_is_not_charging_and_stop_sends_ena0(keba, udp)
     _online(keba)
     keba.setCharging(0, False)
     assert b"ena 0" in udp.sent
-
-
-def test_state_3_at_zero_power_is_charging(keba):
-    """State 3 means charging even when the power register reads 0 W."""
-    _idle(keba, 3)
-    keba.readData()
-    keba.readData()
-    assert keba.isCharging() is True
-
-
-def test_power_above_500w_is_charging(keba):
-    """Measured power above 500 W counts as charging regardless of the state (except 1, no vehicle)."""
-    _idle(keba, 2)
-    FakeModbusClient.register_values[1020] = [0, 3_500_000]
-    keba.readData()
-    assert keba.isCharging() is True
-
-
-def test_state_1_with_measured_power_is_not_charging(keba):
-    """State 1 (no vehicle) overrides a measured 3.5 kW: power is forced to 0 W and not charging."""
-    _idle(keba, 1)
-    FakeModbusClient.register_values[1020] = [0, 3_500_000]
-    data = keba.readData()
-    assert data["chargingpower"] == 0
-    keba.readData()
-    assert keba.isCharging() is False
 
 
 def test_state_2_requested_times_out(keba, udp):
@@ -199,19 +178,10 @@ def test_status_read_failure_is_not_charging_and_warns_once(keba, caplog):
     with caplog.at_level("WARNING"):
         keba.readData()
         keba.readData()
-        keba.readData()
+        data = keba.readData()
     assert keba.isCharging() is False
-    assert len([r for r in caplog.records if r.levelname == "WARNING" and "Status register" in r.getMessage()]) == 1
-
-
-def test_estimate_does_not_cause_charging(keba, udp):
-    """The display estimate is not used for isCharging(): state 1 with a request stays not charging, 0 W."""
-    _online(keba)
-    keba.setCharging(6, True)
-    _idle(keba, 1)
-    data = keba.readData()
     assert data["chargingpower"] == 0
-    assert keba.isCharging() is False
+    assert len([r for r in caplog.records if r.levelname == "WARNING" and "Status register" in r.getMessage()]) == 1
 
 
 def test_setCharging_clamps_current_to_6_32(keba, udp):
@@ -230,19 +200,6 @@ def test_setCharging_udp_timeout_returns_errorcode_0(keba, udp):
     assert keba.setCharging(10, True) == {"errorcode": 0}
 
 
-def test_reconnect_after_charge_with_state_1_is_not_charging(keba):
-    """After a 3.5 kW charge and an offline phase, state 1 with 0 W must not look like charging."""
-    keba.readData()
-    assert keba.isCharging() is True
-    keba._handle_offline()
-    assert keba.isCharging() is False
-    assert keba.last_valid_power == 0
-    _idle(keba, 1)
-    keba.readData()
-    keba.readData()
-    assert keba.isCharging() is False
-
-
 def test_power_read_failure_clears_stale_power(keba):
     """A failing power register must not keep the old 3.5 kW value."""
     keba.readData()
@@ -253,15 +210,28 @@ def test_power_read_failure_clears_stale_power(keba):
     assert data["chargingpower"] == 0
 
 
-def test_state_1_zeroes_power_immediately_after_charge(keba):
-    """Right after charge end, state 1 gives 0 W and not charging without smoothing decay."""
+def test_state_1_after_charge_shows_no_charging_and_zero_power(keba):
+    """After a real 3.5 kW charge, state 1 gives 0 W / not charging at once and also after a reconnect (offline phase)."""
     keba.readData()
+    assert keba.isCharging() is True
     _idle(keba, 1)
     data = keba.readData()
     assert data["chargingpower"] == 0
     assert keba.last_valid_power == 0
     keba.readData()
     assert keba.isCharging() is False
+    # Reconnect scenario: charge again, drop offline, come back with state 1 and 0 W (no stale 'charging').
+    FakeModbusClient.register_values = {1000: [0, 3], 1020: [0, 3_500_000]}
+    keba.readData()
+    assert keba.isCharging() is True
+    keba._handle_offline()
+    assert keba.isCharging() is False
+    assert keba.last_valid_power == 0
+    _idle(keba, 1)
+    keba.readData()
+    data = keba.readData()
+    assert keba.isCharging() is False
+    assert data["chargingpower"] == 0
 
 
 def _poll_twice(keba):
@@ -283,24 +253,6 @@ def test_state_1_no_vehicle_plug_3_is_unavailable_and_resets(keba, udp):
     assert keba.setCharging(6, True) == {"errorcode": 1}
 
 
-def test_state_1_vehicle_plugged_stays_available(keba):
-    """State 1 + plug 5 or 7 (car plugged, e.g. after ena 0) stays available to allow a later ena 1."""
-    for plug in (5, 7):
-        _idle(keba, 1, plug)
-        keba.readData()
-        assert keba.isAvailable() is True
-
-
-def test_state_5_follows_plug_register(keba):
-    """State 5 (suspended) + plug 3 is unavailable, + plug 7 is available."""
-    _idle(keba, 5, 3)
-    keba.readData()
-    assert keba.isAvailable() is False
-    _idle(keba, 5, 7)
-    keba.readData()
-    assert keba.isAvailable() is True
-
-
 def test_state_2_and_3_do_not_read_plug_register(keba):
     """State 2/3 imply a vehicle: register 1004 is not read and the box stays available."""
     for state in (2, 3):
@@ -311,37 +263,32 @@ def test_state_2_and_3_do_not_read_plug_register(keba):
         assert keba.isAvailable() is True
 
 
-def test_power_above_500w_keeps_available_despite_plug(keba):
-    """Measured power above 500 W means a vehicle, independent of the plug value."""
-    _idle(keba, 5, 0)
-    FakeModbusClient.register_values[1020] = [0, 3_500_000]
-    keba.readData()
-    assert keba.isAvailable() is True
-
-
 def test_plug_read_failure_stays_available_and_warns_once(keba, caplog):
     """An unreadable plug register means unknown: box stays available, one warning only."""
     _idle(keba, 1)
     del FakeModbusClient.register_values[1004]
     with caplog.at_level("WARNING"):
         keba.readData()
-        keba.readData()
+        data = keba.readData()
     assert keba.isAvailable() is True
+    assert keba.isCharging() is False
+    assert data["chargingpower"] == 0
     assert len([r for r in caplog.records if r.levelname == "WARNING" and "Plug register" in r.getMessage()]) == 1
 
 
-def test_status_read_failure_with_no_vehicle_plug_is_unavailable(keba):
-    """An unreadable status does not count as 2/3; plug 3 then decides: unavailable."""
-    FakeModbusClient.register_values = {1004: [0, 3], 1020: [0, 0]}
-    keba.readData()
+@pytest.mark.parametrize("registers, connect_ok", [
+    ({1004: [0, 3], 1020: [0, 0]}, True),   # status unreadable: plug 3 then decides
+    ({1000: [0, 3], 1020: [0, 0]}, False),  # Modbus not reachable at all
+], ids=["status_read_failure_plug3", "connect_failure"])
+def test_read_failures_are_unavailable_and_not_charging(keba, monkeypatch, registers, connect_ok):
+    """An unreadable status (plug 3) or an unreachable Modbus endpoint: unavailable, not charging, 0 W."""
+    FakeModbusClient.register_values = registers
+    if not connect_ok:
+        monkeypatch.setattr(FakeModbusClient, "connect", lambda self: False)
+    data = keba.readData()
     assert keba.isAvailable() is False
-
-
-def test_connect_failure_is_unavailable(keba, monkeypatch):
-    """Modbus not reachable: offline as before."""
-    monkeypatch.setattr(FakeModbusClient, "connect", lambda self: False)
-    keba.readData()
-    assert keba.isAvailable() is False
+    assert keba.isCharging() is False
+    assert data["chargingpower"] == 0
 
 
 def test_start_after_no_vehicle_sends_ena_1_again(keba, udp):

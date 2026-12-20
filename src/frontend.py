@@ -4,7 +4,6 @@
 # Module for building and controlling the web frontend
 # --------------------------------------------------------------------------- #
 from flask import Flask, render_template, request, redirect, url_for
-import sqlite3
 import traceback
 import time
 import os
@@ -68,7 +67,6 @@ def getJSONForSolaredgeData():
         
         try:
             cur = con.cursor()
-            title = "Solaredge"
             # build 5 minute intervals of data
             sql = """
             select interval,pvprod,houseconsumption,chargerange,chargingpossible from ( 

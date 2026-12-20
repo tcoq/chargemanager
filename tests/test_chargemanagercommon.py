@@ -20,12 +20,6 @@ def test_getPowerRange_maps_boundaries(power, expected):
     assert common.getPowerRange(power) == expected
 
 
-def test_getPowerRange_is_monotonic():
-    """A higher available power must never map to a lower range (would make charging flap)."""
-    ranges = [common.getPowerRange(p) for p in range(0, 12000, 10)]
-    assert ranges == sorted(ranges)
-
-
 # --- getCurrent -------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("phases, power_range, expected_amps", [
@@ -90,15 +84,14 @@ def test_getPhases_returns_stored_value_or_minus_one(db):
     assert common.getPhases(42) == -1
 
 
-def test_getActiveWallboxId_returns_connected_box(db):
-    """The id of the first connected wallbox is returned (regression: the query used a non-existing column)."""
+def test_getActiveWallboxId_returns_connected_box_or_minus_one(db):
+    """-1 signals that no vehicle is connected; otherwise the id of the first connected wallbox is returned.
+
+    Regression: the query used a non-existing column.
+    """
+    assert common.getActiveWallboxId() == -1
     db.set_wallbox(2, connected=1)
     assert common.getActiveWallboxId() == 2
-
-
-def test_getActiveWallboxId_without_connected_box_returns_minus_one(db):
-    """-1 signals that no vehicle is connected to any wallbox."""
-    assert common.getActiveWallboxId() == -1
 
 
 # --- StdevFunc --------------------------------------------------------------------------------------

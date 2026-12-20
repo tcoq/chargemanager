@@ -115,28 +115,19 @@ def test_auto_switch_slow_to_tracked(db, cm, set_hour):
     assert cm.canSwitchToTracked is False  # only once per charging session
 
 
-def test_no_auto_switch_when_battery_too_low(db, cm, set_hour):
-    """The house battery must be charged enough (SOC > 60 % by default) before tracked charging starts."""
+@pytest.mark.parametrize("soc, auto_enabled, flag_used", [
+    (50, True, False),   # house battery too low (needs SOC > 60 % by default)
+    (80, False, False),  # chargemode.auto = 0 keeps the mode the user selected
+    (80, True, True),    # canSwitchToTracked guards against flapping: one switch per session only
+], ids=["battery_too_low", "disabled_in_settings", "after_flag_was_used"])
+def test_no_auto_switch(db, cm, set_hour, soc, auto_enabled, flag_used):
+    """SLOW stays SLOW when the battery SOC is too low, the auto switch is disabled or the flag is already used."""
     set_hour(12)
-    _prepare(db, common.SLOW_MODE, available=3000, soc=50)
-    cm.calcEfficientChargingStrategy()
-    assert common.getChargemode() == common.SLOW_MODE
-
-
-def test_no_auto_switch_when_disabled_in_settings(db, cm, set_hour):
-    """chargemode.auto = 0 keeps the mode that the user selected."""
-    set_hour(12)
-    _prepare(db, common.SLOW_MODE, available=3000, soc=80)
-    cm.CHARGEMODE_AUTO = 0
-    cm.calcEfficientChargingStrategy()
-    assert common.getChargemode() == common.SLOW_MODE
-
-
-def test_no_auto_switch_after_flag_was_used(db, cm, set_hour):
-    """canSwitchToTracked guards against flapping: after one switch per session no further automatic switch."""
-    set_hour(12)
-    _prepare(db, common.SLOW_MODE, available=3000, soc=80)
-    cm.canSwitchToTracked = False
+    _prepare(db, common.SLOW_MODE, available=3000, soc=soc)
+    if not auto_enabled:
+        cm.CHARGEMODE_AUTO = 0
+    if flag_used:
+        cm.canSwitchToTracked = False
     cm.calcEfficientChargingStrategy()
     assert common.getChargemode() == common.SLOW_MODE
 

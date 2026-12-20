@@ -8,7 +8,6 @@
 # PV overproduction / free PV power
 # --------------------------------------------------------------------------- #
 
-import sqlite3
 import socket
 import json
 from struct import pack
@@ -100,10 +99,10 @@ def sendCommand(command):
 
         decrypted = decrypt(data[4:])
         return json.loads(decrypted)
-    except:
+    except Exception:
         # log.warn("Could not sendCommand... maybe device is not available...") 
-        # do nothing
-        true = 1
+        # Device not reachable or invalid answer: do nothing, caller gets -1 below
+        pass
     return -1
 
 def isPlugAvailable():

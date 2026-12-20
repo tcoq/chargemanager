@@ -5,7 +5,6 @@
 # and manages charging strategies based on available solar power.
 # --------------------------------------------------------------------------- #
 
-import sqlite3
 import pytz, os
 from datetime import datetime
 import time

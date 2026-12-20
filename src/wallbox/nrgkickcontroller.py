@@ -70,7 +70,6 @@ class NrgkickController(WallboxBase):
         try:
             resp = requests.put(url=self.settings_url, data=json_current_value, headers=headers)
             log.debug("Response start/stop charging: " + str(resp.status_code) + " " + str(json_current_value))
-            http_status = resp.status_code
             resp.close()
             # success case
             return {

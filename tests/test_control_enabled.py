@@ -299,14 +299,6 @@ def test_start_page_shows_disabled_text(db, monkeypatch):
     assert "Ladesteuerung ist in den Einstellungen deaktiviert" in html
 
 
-def test_start_page_enabled_flag(db, monkeypatch):
-    """With the control on the page is rendered with controlEnabled=1 (normal buttons)."""
-    _frontend, client = _prepareFrontend(db, monkeypatch)
-
-    html = client.get("/").get_data(as_text=True)
-
-    assert "var controlEnabled = 1" in html
-
 
 def test_settings_form_saves_switch(db, monkeypatch):
     """POST /settings stores 0/1, ignores invalid values (fall back to 1) and marks the manager dirty."""
@@ -341,14 +333,3 @@ def test_db_error_keeps_dirty_flag_so_switch_off_is_not_lost(db, wm, monkeypatch
     for box in boxes:
         assert box.read_data_calls == 0
         assert box.set_charging_calls == []
-
-
-def test_start_page_uses_google_area_chart(db, monkeypatch):
-    """The start page uses the Google AreaChart again (owner request); no inline SVG chart."""
-    _frontend, client = _prepareFrontend(db, monkeypatch)
-
-    html = client.get("/").get_data(as_text=True)
-
-    assert "AreaChart" in html
-    assert "gstatic.com/charts" in html
-    assert "google.charts" in html

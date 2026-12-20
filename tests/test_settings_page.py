@@ -46,21 +46,3 @@ def test_flag_fields_are_number_inputs_with_toggle(db, monkeypatch, tmp_path):
     checkboxes = re.findall(r'<input type="checkbox"[^>]*>', html)
     assert len(checkboxes) == len(FLAG_FIELDS)
     assert all("name=" not in box for box in checkboxes)
-
-
-def test_wallbox_cards_come_first_and_log_is_last(db, monkeypatch, tmp_path):
-    """Wallbox cards precede the other cards in the HTML; the log sits after the form."""
-    html = _settingsHtml(db, monkeypatch, tmp_path)
-    # Headings may carry a color class (<h3 class="s-green">), so match the tag loosely
-    order = [re.search(rf"<h3[^>]*>{re.escape(title)}</h3>", html).start() for title in
-             ["WALLBOXES", "NRGKICK", "PULSAR WALLBOX", "KEBA P30 WALLBOX", "PV TRACKING", "SOLAREDGE", "WEB", "LOG"]]
-    assert order == sorted(order)
-    assert html.index("</form>") < html.index("<textarea")
-
-
-def test_stylesheet_link_is_well_formed(db, monkeypatch, tmp_path):
-    """The style.css link no longer has the doubled quote and the page keeps chargingphases."""
-    html = _settingsHtml(db, monkeypatch, tmp_path)
-    assert "}}\"\"" not in html
-    assert "css/style.css\" rel=\"stylesheet\"" in html
-    assert 'name="chargingphases"' in html

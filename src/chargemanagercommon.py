@@ -122,7 +122,7 @@ def saveSettings(data):
     
     try:
         cur = con.cursor()
-        query = f"UPDATE settings SET " + ', '.join(
+        query = "UPDATE settings SET " + ', '.join(
         "{}=?".format(k) for k in data.keys())
         # for debugging
         # print(query, list(data.values())) 

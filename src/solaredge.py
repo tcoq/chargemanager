@@ -7,14 +7,12 @@
 from pymodbus.client import ModbusTcpClient as ModbusClient
 import math
 import ctypes
-import sqlite3
 import logging
 import pytz, os
 from datetime import datetime
 import time
 import traceback
 import signal
-import sys
 import chargemanagercommon
 
 # Logging Setup
