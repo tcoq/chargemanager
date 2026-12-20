@@ -26,10 +26,7 @@
       "Bash(git tag -f:*)",
       "Bash(git tag --delete:*)",
       "Bash(sudo:*)",
-      "Bash(ssh:*)",
-      "Bash(scp:*)",
-      "Bash(sftp:*)",
-      "Bash(docker:*)"
+      "Bash(scp:*)"
     ]
   }
 }

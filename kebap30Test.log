@@ -1,0 +1,79 @@
+2026-12-20 14:38:09,126 === KEBA read-only check 192.168.178.153, unit id 255, pymodbus 3.15.0, note: - ===
+2026-12-20 14:38:09,127 --- snapshot 1/1 ---
+2026-12-20 14:38:10,726   1000 charging state (32 bit)                    raw=0x0000 0x0001   value=1          not ready (no vehicle / not enabled)
+2026-12-20 14:38:23,552   1001 charging state low word (service read)     ERROR EXC ModbusIOException: Modbus Error: [Input/Output] No response received after 3 retries, continue with next request
+2026-12-20 14:38:25,258   1004 plug state (32 bit)                        raw=0x0000 0x0003   value=3          cable@box=1 locked@box=1 cable@vehicle=0 locked@vehicle=0
+2026-12-20 14:38:38,095   1005 plug state low word                        ERROR EXC ModbusIOException: Modbus Error: [Input/Output] No response received after 3 retries, continue with next request
+2026-12-20 14:38:39,818   1006 error code                                 raw=0x0000 0x0000   value=0          
+2026-12-20 14:38:40,859   1008 current L1 [mA]                            raw=0x0000 0x0000   value=0          
+2026-12-20 14:38:41,898   1010 current L2 [mA]                            raw=0x0000 0x0000   value=0          
+2026-12-20 14:38:42,939   1012 current L3 [mA]                            raw=0x0000 0x0000   value=0          
+2026-12-20 14:38:44,001   1020 active power [mW]                          raw=0x0000 0x0000   value=0          0 W
+2026-12-20 14:38:44,893   1040 voltage U1 [V]                             raw=0x0000 0x0000   value=0          
+2026-12-20 14:38:46,059   1042 voltage U2 [V]                             raw=0x0000 0x0000   value=0          
+2026-12-20 14:38:47,099   1044 voltage U3 [V]                             raw=0x0000 0x0000   value=0          
+2026-12-20 14:38:48,139   1100 max charging current [mA]                  raw=0x0000 0x0000   value=0          
+2026-12-20 14:38:49,178   1110 max supported current [mA]                 raw=0x0000 0x3E80   value=16000      
+2026-12-20 14:38:50,219   1502 energy of session [0.1 Wh]                 raw=0x0000 0x0000   value=0          
+2026-12-20 14:38:50,500   UDP 'report 1' from port 7090: {
+"ID": "1",
+"Product": "KC-P30-EC2404E2-L0A-VF",
+"Serial": "33809916",
+"Firmware":"P30 v 3.10.80 (251002-115400)",
+"COM-module": 1,
+"Backend": 0,
+"timeQ": 3,
+"setBoot": 0,
+"DIP-Sw1": "0x22",
+"DIP-Sw2": "0x00",
+"Sec": 4155
+}
+2026-12-20 14:38:50,570   UDP 'report 2' from port 7090: {
+"ID": "2",
+"State": 1,
+"Error1": 0,
+"Error2": 0,
+"Plug": 3,
+"AuthON": 0,
+"Authreq": 0,
+"Enable sys": 1,
+"Enable user": 1,
+"Max curr": 0,
+"Max curr %": 1000,
+"Curr HW": 16000,
+"Curr user": 6000,
+"Curr FS": 0,
+"Tmo FS": 0,
+"Curr timer": 0,
+"Tmo CT": 0,
+"Setenergy": 0,
+"Output": 0,
+"Input": 0,
+"X2 phaseSwitch source": 0,
+"X2 phaseSwitch": 0,
+"Serial": "33809916",
+"Sec": 4155
+}
+2026-12-20 14:38:50,575   UDP 'report 3' from port 7090: {
+"ID": "3",
+"U1": 0,
+"U2": 0,
+"U3": 0,
+"I1": 0,
+"I2": 0,
+"I3": 0,
+"P": 0,
+"PF": 0,
+"E pres": 0,
+"E total": 3247790,
+"Serial": "33809916",
+"Sec": 4155
+}
+2026-12-20 14:38:53,578   UDP 'report 2' from ephemeral: no answer (timeout)
+2026-12-20 14:38:53,578   --- evidence ---
+2026-12-20 14:38:53,578   H2 charging state = 1 (not ready (no vehicle / not enabled))
+2026-12-20 14:38:53,578   H3 plug state = 3, vehicle plugged = False
+2026-12-20 14:38:53,578   H4 active power = 0 W
+2026-12-20 14:38:53,578   H5 report 2 answered: port 7090=True, ephemeral=False
+2026-12-20 14:38:53,578   H6 UDP State=1 Plug=3 Enable sys=1 Enable user=1 Max curr=0 Curr user=6000
+2026-12-20 14:38:53,578 === end ===
