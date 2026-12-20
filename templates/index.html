@@ -27,11 +27,9 @@
 		var isMobile = window.innerWidth < 600;
 		var options = {
 		interpolateNulls: true,
-		chartArea: {
-			height: 'auto',
-			width: 'auto'
-		},
-		height: isMobile ? 380 : 500,
+		// On phones the plot gets an explicit area; 'auto' left large empty margins and squashed the lines.
+		chartArea: isMobile ? { left: 48, top: 12, width: '86%', height: '76%' } : { height: 'auto', width: 'auto' },
+		height: isMobile ? 420 : 500,
 		width:'100%',
 		lineWidth: 4,
 		series: {
@@ -181,7 +179,7 @@
 </head>
 <body onload="loadText()">
 <div class="content">
-	<center>
+	<center class="phone-tight">
 	<h2 class="card" style="color:var(--grey);font-size:36px"><div>CHARGEMANAGER <a href="/settings?secret={{secret}}" class="uil uil-setting"></a></div></h2>
 	<div id="chart_div"></div>
 	<br>

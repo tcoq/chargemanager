@@ -203,11 +203,17 @@ mark{
 		line-height: 22px;
 		padding-bottom: 4px;
 	}
+	/* Less empty space on phones: the desktop layout uses <br> spacers that add blank lines
+	   under the chart and under the mode buttons. Scoped to index.html via .phone-tight. */
+	.phone-tight br {
+		display: none;
+	}
 	/* Statistics below the chart: larger text so they are readable without zooming.
 	   Why: they are the most important numbers on the phone, the buttons are only controls. */
 	.stats {
 		font-size: 26px;
 		line-height: 1.5;
+		margin-top: 16px;
 	}
 	table, tbody, tr, td {
 		display: block;

@@ -39,8 +39,17 @@ def test_chart_uses_smaller_size_on_phones():
     """The chart must shrink below 600px, otherwise the 500px / 30px desktop values overflow a phone screen."""
     index = (TEMPLATES / "index.html").read_text(encoding="utf-8")
     assert "window.innerWidth < 600" in index
-    assert "isMobile ? 380 : 500" in index
+    assert "isMobile ? 420 : 500" in index
     assert "isMobile ? 14 : 30" in index
+    assert "chartArea: isMobile ? { left: 48" in index
+
+
+def test_phone_layout_hides_spacer_breaks_only_on_index():
+    """The spacer <br> tags are hidden on phones via the .phone-tight wrapper, so other pages keep their spacing."""
+    index = (TEMPLATES / "index.html").read_text(encoding="utf-8")
+    css = STYLE.read_text(encoding="utf-8")
+    assert '<center class="phone-tight">' in index
+    assert ".phone-tight br" in css
 
 
 def test_statistics_block_uses_larger_text_class():
