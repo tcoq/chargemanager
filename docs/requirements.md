@@ -47,7 +47,8 @@ Befund: `chargemanagercommon.getActiveWallboxId()` fragt die Spalte `isconnected
 **Fertig, wenn:**
 - [x] Abfrage nutzt `connected`; xfail-Marker entfernt; Test für minCharge bei 1/2/3 Phasen ergänzt.
 
-### US-5: Mobile Darstellung der Templates   [in Arbeit]
+### US-5: Mobile Darstellung der Templates   [verworfen]
+Verworfen: Die Umsetzung (Commits 5e333bd bis 6b2a1ab) wurde mit dem Commit „US-5 visuelle Mobil-Änderungen zurückgenommen“ wieder entfernt. Die Weboberfläche entspricht wieder dem Stand vor US-5.
 **Als** Nutzer **möchte ich** die Weboberfläche auf meinem iPhone gut lesen und bedienen, **damit** Schrift und Layout die volle Displaybreite nutzen.
 
 **Fertig, wenn:**

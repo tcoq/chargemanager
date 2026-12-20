@@ -6,6 +6,8 @@ cd "$(dirname "$0")/../.."
 source scripts/jetson/config.sh
 FORCE=0; [ "${1:-}" = "--force" ] && FORCE=1
 START=$(date +%s)
+# Why: every step is prefixed with the seconds since start, so the next slow deploy shows which step takes the time.
+info() { echo "[jetson +$(( $(date +%s) - START ))s] $*"; }
 
 HASH=$(git rev-parse --short HEAD)
 DIRTY=$(git status --short | grep -v '^??' | wc -l)
@@ -33,13 +35,14 @@ git -c core.autocrlf=false -c core.eol=lf archive HEAD dockerfile requirements.t
 
 info "Build (kann auf dem Nano einige Minuten dauern)..."
 rsh "docker image inspect $IMAGE:latest >/dev/null 2>&1 && docker tag $IMAGE:latest $IMAGE:previous; true"
-rsh "cd $REMOTE_DIR/build_ctx && docker build -f dockerfile -t $IMAGE:$HASH -t $IMAGE:latest ." || {
+# Why: DOCKER_BUILDKIT=1 uses the newer builder (the Legacy-Builder is deprecated) and caches layers better.
+rsh "cd $REMOTE_DIR/build_ctx && DOCKER_BUILDKIT=1 docker build -f dockerfile -t $IMAGE:$HASH -t $IMAGE:latest ." || {
   rsh "docker image inspect $IMAGE:previous >/dev/null 2>&1 && docker tag $IMAGE:previous $IMAGE:latest; true"
   die "Build fehlgeschlagen – laufender Container wurde nicht angefasst." 4; }
 
 info "Tausche Container aus..."
 # Alte, unbenannte Container aus dem manuellen Betrieb ebenfalls stoppen.
-rsh "ids=\$(docker ps -q --filter ancestor=$IMAGE:previous); [ -n \"\$ids\" ] && docker stop -t 20 \$ids >/dev/null && docker rm \$ids >/dev/null; true"
+rsh "ids=\$(docker ps -q --filter ancestor=$IMAGE:previous); [ -n \"\$ids\" ] && docker stop -t 10 \$ids >/dev/null && docker rm \$ids >/dev/null; true"
 stop_container
 start_container latest || die "Container-Start fehlgeschlagen" 5
 

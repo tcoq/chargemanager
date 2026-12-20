@@ -29,7 +29,7 @@ start_container() {
   rsh "docker run -d --name $CONTAINER --restart no --network host --volume $REMOTE_DIR/data:/data $IMAGE:$1" >/dev/null
 }
 stop_container() {
-  rsh "docker stop -t 20 $CONTAINER >/dev/null 2>&1; docker rm $CONTAINER >/dev/null 2>&1; true"
+  rsh "docker stop -t 10 $CONTAINER >/dev/null 2>&1; docker rm $CONTAINER >/dev/null 2>&1; true"
 }
 # HTTP-Statuscode der Weboberfläche, vom PC aus abgefragt (auf dem Jetson ist curl nicht installiert). 000 = keine Antwort.
 # Die Weboberfläche braucht oft ~10 s pro Antwort, daher großzügiger Timeout. (curl gibt bei Fehlern selbst 000 aus.)
