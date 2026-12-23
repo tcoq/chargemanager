@@ -21,7 +21,7 @@
 
 Hinweis: `wallboxmanager.main()` ist eine einzige Endlosschleife und daher nicht einzeln testbar; ein Umbau ist laut Code-Stil nicht erlaubt, solange keine Logikänderung dort ansteht.
 
-### US-2: Ladestatus in /api/status   [✅ fertig – noch nicht deployt]
+### US-2: Ladestatus in /api/status   [✅ fertig – deployt (1ed1f00), am Jetson bestätigt: `charging: true` beim Laden]
 **Als** Deploy-Agent **möchte ich** sehen, ob gerade geladen wird, **damit** ich keinen Ladevorgang unterbreche.
 
 **Fertig, wenn:**
@@ -289,7 +289,7 @@ NRGkick: `available` = `Info.Connected` (`nrgkickcontroller.py:204`, vermutlich 
 
 **Messung mit Auto (2026-12-23, `kebap30Test.py`, nur lesend, während des Ladens):** Register 1000 = 3, 1004 = 7 (Bit 2 gesetzt, Gate bestätigt), 1020 = 9965 W, Ströme 14,1/14,2/14,6 A bei Vorgabe 15 A (3 Phasen), UDP `report 2`: State 3, Plug 7, Curr user 15000; UDP-Antwort nur an Port 7090. Noch nicht gemessen: gesperrte Box (`ena 0`) mit gestecktem Auto.
 
-### US-14: Deployment beschleunigen   [✅ fertig – Wirkung auf dem Jetson noch nicht gemessen]
+### US-14: Deployment beschleunigen   [✅ fertig – gemessen: 45 s bzw. 42 s pro Deploy, pip aus dem Cache]
 **Als** Entwickler **möchte ich**, dass `deploy.sh` schneller durchläuft, **damit** Änderungen schneller live sind, ohne die Sicherheitsabfragen (Ladevorgang, Healthcheck, Rollback) zu lockern.
 
 **Fertig, wenn:**
@@ -300,7 +300,7 @@ NRGkick: `available` = `Info.Connected` (`nrgkickcontroller.py:204`, vermutlich 
 - [x] Healthcheck-Wartezeiten unverändert (keine redundanten SSH-Aufrufe vorhanden).
 - Prüfung nur mit `bash -n`; Skripte wurden nicht ausgeführt.
 
-### US-15: KEBA-Pause wirksam machen   [offen]
+### US-15: KEBA-Pause wirksam machen   [deployt (aeb6880) – Pause und Autowechsel an der Box noch zu prüfen]
 **Als** Nutzer **möchte ich**, dass die KEBA bei einer Pause wirklich aufhört zu laden, **damit** ohne PV-Überschuss oder bei deaktivierter Ladung kein Netzstrom bezogen wird.
 
 Befund (Code und Doku, nicht an der Box gemessen): Der Pause-Zweig in `KebaP30Controller.setCharging` sendet nur `curr 0`, solange die Session offen ist. Laut KEBA-Doku (UDP `curr`, Modbus 5004) sind nur 6000–63000 mA gültig; die Pause wirkt vermutlich nicht. **Sicherheitsrelevant.**
@@ -387,7 +387,7 @@ Befund (Code und Doku, nicht an der Box gemessen): Der Pause-Zweig in `KebaP30Co
 
 **Dienst-Log dazu (09:09–09:12):** Bei gesperrter Box sendet der Dienst nur `curr` (kein `ena 1`), nach 3 Versuchen „vehicle full“ → DISABLED. Danach Pause per `curr 0` (09:10:16): `Curr user` wechselt von 15000 auf 6000 → Indiz, dass `curr 0` nicht pausiert, sondern auf 6 A begrenzt (Leistung dabei nicht messbar, Box war gesperrt). Nach manuellem `ena 1` meldet der Dienst 09:11:55 „Vehicle initiated charging“ → SLOW, 3800 W.
 
-### US-16: Winter-Standard „Schnell“ beim Anstecken   [✅ fertig – noch nicht deployt]
+### US-16: Winter-Standard „Schnell“ beim Anstecken   [✅ fertig – deployt (aeb6880)]
 **Als** Nutzer **möchte ich** in einem selbst einstellbaren Winterzeitraum beim Anstecken automatisch schnell laden, **damit** das Auto bei fehlendem PV-Strom zügig voll ist.
 
 Owner-Wunsch: „wenn ich einen stecker einstecke geht er per default auf slow. ich will in den wintermonaten ab 10. november bis 10.02. eigentlich immer mit fast laden [...] ohne an festen daten zu hängen“.
