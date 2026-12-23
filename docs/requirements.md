@@ -235,7 +235,7 @@ Nachtrag zu US-3: `device_id` funktioniert an der echten Box; nur die Adresse 10
 
 **Dateien:** `src/wallbox/kebap30controller.py`, bestehende Testdatei `tests/test_kebap30controller.py` (aus US-3) erweitern und an die neue Adresse anpassen.
 
-### US-13: KEBA ohne Fahrzeug wie NRGkick behandeln (keine endlosen Startversuche)   [✅ fertig – an der Box mit Auto noch nicht gemessen]
+### US-13: KEBA ohne Fahrzeug wie NRGkick behandeln (keine endlosen Startversuche)   [✅ fertig – an der Box mit Auto gemessen (2026-12-23)]
 **Als** Nutzer **möchte ich**, dass die KEBA ohne angestecktes Auto nicht in jedem Zyklus erneut gestartet wird, sondern das System wie bei der NRGkick nach einigen Zyklen auf DISABLED geht, **damit** die Regelschleife nicht blockiert und das Log nicht vollläuft.
 
 Befund (Log 2026-12-20 14:50, nach Deploy von US-12, Modus SLOW, kein Auto): Je Zyklus „Control Trigger“ → 3× „Sending ENA 1“ mit 13 s Wartezeit → „Start attempt unsuccessful … retrying next cycle“ (ca. 50 s Blockade pro Zyklus, auch für NRGkick/Pulsar).
@@ -278,6 +278,8 @@ NRGkick: `available` = `Info.Connected` (`nrgkickcontroller.py:204`, vermutlich 
 - Tests (Fakes): Status 1 + Stecker 3 → nicht verfügbar, `isconnected` 0, Session zurückgesetzt; Status 1 + Stecker 5/7 → verfügbar; Status 5 + Stecker 3 → nicht verfügbar, Status 5 + Stecker 7 → verfügbar (Review); Status 2/3 liest den Stecker nicht; Status 2/3 und > 500 W → verfügbar; Status- bzw. Steckerlesefehler → verfügbar, eine Warnung; Modbus-Connect-Fehler → nicht verfügbar; nach „kein Fahrzeug“ sendet ein Start wieder `ena 1`/`curr 6000`; Klemmung 6–32 A, bei nicht verfügbarer Box `errorcode` 1 ohne UDP; optional Manager mit `FakeWallbox`: 3 Zyklen nicht verfügbar → DISABLED.
 - Offen (Tester, niedrig): End-to-end-Test über den Manager (3 Zyklen nicht verfügbar → DISABLED) fehlt; nur Controller getestet.
 
+**Messung mit Auto (2026-12-23, `kebap30Test.py`, nur lesend, während des Ladens):** Register 1000 = 3, 1004 = 7 (Bit 2 gesetzt, Gate bestätigt), 1020 = 9965 W, Ströme 14,1/14,2/14,6 A bei Vorgabe 15 A (3 Phasen), UDP `report 2`: State 3, Plug 7, Curr user 15000; UDP-Antwort nur an Port 7090. Noch nicht gemessen: gesperrte Box (`ena 0`) mit gestecktem Auto.
+
 ### US-14: Deployment beschleunigen   [✅ fertig – Wirkung auf dem Jetson noch nicht gemessen]
 **Als** Entwickler **möchte ich**, dass `deploy.sh` schneller durchläuft, **damit** Änderungen schneller live sind, ohne die Sicherheitsabfragen (Ladevorgang, Healthcheck, Rollback) zu lockern.
 
@@ -288,3 +290,115 @@ NRGkick: `available` = `Info.Connected` (`nrgkickcontroller.py:204`, vermutlich 
 - [x] Stoppen alter und benannter Container in einem SSH-Aufruf; Stop-Timeout `-t 10` → `-t 8`.
 - [x] Healthcheck-Wartezeiten unverändert (keine redundanten SSH-Aufrufe vorhanden).
 - Prüfung nur mit `bash -n`; Skripte wurden nicht ausgeführt.
+
+### US-15: KEBA-Pause wirksam machen   [offen]
+**Als** Nutzer **möchte ich**, dass die KEBA bei einer Pause wirklich aufhört zu laden, **damit** ohne PV-Überschuss oder bei deaktivierter Ladung kein Netzstrom bezogen wird.
+
+Befund (Code und Doku, nicht an der Box gemessen): Der Pause-Zweig in `KebaP30Controller.setCharging` sendet nur `curr 0`, solange die Session offen ist. Laut KEBA-Doku (UDP `curr`, Modbus 5004) sind nur 6000–63000 mA gültig; die Pause wirkt vermutlich nicht. **Sicherheitsrelevant.**
+
+**Fertig, wenn:**
+- [ ] Nach einer Pause lädt die Box nicht mehr (`isCharging() == False` aus gemessener Leistung/Status).
+- [ ] Nach der Pause kann die Ladung ohne neues Anstecken wieder gestartet werden (kein Deadlock). Ob eine RFID-Transaktion offen bleiben muss, ist zu klären.
+- [ ] Sicherheitsgrenzen (6–32 A) unverändert; Fehler → Laden stoppen.
+- [ ] Kurzer Modbus-Ausfall (Log 2026-12-23 09:01): die Box gilt dann scheinbar als „nicht ladend“; eine fällige Pause darf dadurch nicht unterbleiben.
+- [ ] Nach Pause, fertigem Laden oder DISABLED startet das Laden, wenn ein neues Auto angesteckt wird (Owner: „nach pause, fertigem laden und wenn ich dann ein neues auto anstecke soll auch das laden beginnen“). Das angesteckte alte Auto bleibt dabei pausiert.
+- [ ] Fake-Tests; Messung an der echten Box durch den Owner.
+
+**Architektur (architect, 2026-12-23):** Pause = Stopp = `ena 0`; sobald sicher kein Auto steckt, gibt der Controller die Box wieder frei. Änderungen nur in `kebap30controller.py` (`setCharging`, `readData`); **`wallboxmanager.py` wird nicht geändert**, NRGkick und Pulsar auch nicht.
+
+*Befehle (Doku-Stand; „unbelegt“ = aus Erinnerung bzw. Annahme, nicht am Dokument oder an der Box geprüft):*
+| Variante | Wirkung | Bewertung |
+|---|---|---|
+| `curr 0` / Modbus 5004 = 0 | Laut Doku nur 6000–63000 mA gültig; 0 wird vermutlich abgelehnt, alter Wert bleibt (unbelegt) | verworfen |
+| `ena 0` (entspricht Modbus 5014 = 0) | Sperrt die Ladung; Folgestatus vermutlich 5, evtl. 1 (unbelegt) | **gewählt** |
+| `currtime 0 1` | Soll 0 mA erlauben (unbelegt) | nur Reserve, falls `ena 0` in der Messung versagt |
+| `curr 6000` | Lädt mit ca. 4 kW (3 Phasen) weiter | keine Pause |
+| Modbus 5014 statt UDP | Gleiche Wirkung, neuer Schreibpfad | unnötig |
+
+- UDP-Guide nennt vermutlich mindestens 2 s Wartezeit nach `ena 0` (unbelegt); durch die 13 s im Manager eingehalten.
+- RFID: Die Box hat `AuthON 0`, `Authreq 0` (`report 2`), es ist also keine Transaktion offenzuhalten. Dass `ena 0` eine RFID-Transaktion beendet (heutiger Docstring), ist unbelegt; zum Beenden gibt es laut Doku einen eigenen Befehl `stop` (unbelegt). Für Boxen mit RFID ist der Wiederanlauf ungetestet → im Docstring so vermerken.
+
+*Änderungen in `setCharging`:*
+1. Stopp-Zweig: Die Unterscheidung nach `_session_active` entfällt. Immer nur `ena 0` (kein `curr 0`), dann `last_set_limit_a = 0`, `_charging_requested = False`, `_session_active = False`.
+2. Stopp-Zweig: `last_valid_power = 0`. Das startet nur den Glättungsfilter neu, der nächste Poll übernimmt den Rohmesswert. Sonst bleibt der geglättete Wert über 500 W (10 kW → 2 kW → 400 W) und die Pause gelingt erst im 3. Versuch. Ignoriert die Box den Befehl, zeigt der nächste Poll wieder die volle Leistung.
+3. Start-Zweig: `ena 1` senden bei `not self._session_active or not self._last_is_charging`. Sonst wird ein verlorenes UDP-Paket `ena 1` nie wiederholt (Box bleibt gesperrt). `ena 1` doppelt ist unschädlich.
+4. Docstring und Warum-Kommentare (Englisch) an die neue Logik anpassen.
+
+*Änderungen in `readData`:*
+5. Freigabe: im vorhandenen Zweig `if no_vehicle:` (nach `_handle_offline()`) eine neue Methode `_release_box()` aufrufen. Sie sendet `ena 1`, 0,6 s später `curr 6000`, und setzt `last_set_limit_a = 0`. Session- und Request-Flag bleiben False. Sendefehler werden abgefangen und geloggt.
+   - Bei **jedem** Poll ohne Auto senden, nicht nur einmal. Das übersteht verlorene UDP-Pakete, Dienstneustart und Box-Neustart ohne gemerkten Zustand. Info-Log nur beim ersten Mal je Abwesenheit.
+   - `no_vehicle` gilt nur, wenn 1004 gelesen wurde und Bit 2 fehlt (US-13). Lese- oder Verbindungsfehler geben nie frei.
+   - `last_set_limit_a = 0` erzwingt, dass der Manager beim nächsten Auto den Sollwert neu sendet (sonst bliebe z. B. FAST bei 6 A, wenn das Level noch 15 ist).
+6. Modbus-Aussetzer (Log 09:01, zeitgleich lief das Messskript): Scheitern Status **und** Leistung in einem Poll, bleibt `_last_is_charging` unverändert (kein Messwert = keine Änderung). So wird eine fällige Pause weder übersprungen noch fälschlich als erfolgreich gemeldet. Ein neuer Controller bleibt „nicht ladend“ (US-12).
+
+*Fälle:*
+| Fall | Verhalten |
+|---|---|
+| Pause in TRACKED, dasselbe Auto | `ena 0`, bleibt gesperrt; bei Überschuss sendet der Start `ena 1` + `curr` |
+| DISABLED durch Nutzer, dasselbe Auto | `ena 0`, bleibt gesperrt (kein Netzbezug) |
+| Auto voll | Sendet der Manager den Stopp („vehicle full“), ist die Box bis zum Abstecken gesperrt; sonst bleibt sie frei |
+| Abgesteckt (nach jedem der Fälle) | 1004 ohne Bit 2 → Freigabe; nach 3 Zyklen DISABLED (US-13) |
+| Neues Auto | Box lädt mit 6 A → „Vehicle initiated charging“ (Zeile 187) → SLOW; `activeChargingSession` ist nach dem Offline-Pfad bzw. erfolgreichem Stopp False |
+| Neues Auto, später kein Überschuss (TRACKED) | Pause wie oben; gewollt |
+| Dienstneustart ohne Auto | Erster Poll gibt frei |
+| Dienstneustart, gesperrtes Auto steckt | Keine Freigabe; DISABLED bleibt, sonst entscheidet die Strategie |
+
+*Lücken (bewusst, kein Code):*
+- **Schneller Autowechsel zwischen zwei Polls** (Abstände bis ca. 40 s, wenn eine andere Box im Retry steckt): Das Abstecken wird nicht bemerkt. In SLOW/FAST/TRACKED sendet der nächste Start trotzdem `ena 1`. Nur in DISABLED bleibt das neue Auto gesperrt, bis ein Modus gewählt wird. Setzt die Box beim Abstecken `Enable user` selbst zurück (Messung 5), entfällt die Lücke.
+- **Steuerung abgeschaltet** (`controlEnabled=0`): kein Polling, keine Befehle (US-6). Eine vorher pausierte Box bleibt gesperrt, auch für ein neues Auto. Nach dem Einschalten ohne Auto wird sofort freigegeben; steckt dann schon das neue Auto, muss ein Modus gewählt werden. Eine Freigabe beim Abschalten würde das alte Auto aus dem Netz laden.
+- Lädt gerade eine andere Box, ist die KEBA gesperrt (`locked`) und ein neu angestecktes Auto lädt ungeregelt mit 6 A parallel (wie heute).
+
+*Zusammenspiel:*
+- Erfolgscheck (`wallboxmanager.py:244`): Pause gilt nach zwei Polls unter 500 W als erfolgreich (Debounce, also 2. Versuch, ca. 27 s). Bleibt die Box in Status 3, gilt sie weiter als ladend → Messung.
+- US-13: Mit gestecktem Auto (1004 Bit 2) bleibt die Box auch in Status 1/5 verfügbar, ein Start sendet wieder `ena 1` + `curr`. Verliert 1004 nach `ena 0` das Bit 2, entsteht ein Deadlock → Messung.
+- Pause im Modus TRACKED setzt `activeChargingSession` auf False, ein langsamer Wiederanlauf führt daher nicht zu „vehicle full“/DISABLED. Wie bisher nach einem Stopp wird der Stopp je Zyklus wiederholt (Level 0 ≠ Zielwert, 13 s Blockade); nicht Teil dieser Story.
+- Die Sperre gilt nur für das gesteckte Auto; die Freigabe beim Abstecken erhält „anstecken → lädt“.
+
+*Risiken Hardware-Sicherheit:*
+- Max-Strom 6–32 A und Phasenerkennung unverändert (Klemmungstest vorhanden). `ena 1` kurz vor `curr` kann für ca. 0,6 s den alten Sollwert freigeben (unbelegt, Reihenfolge wie bisher).
+- SOC-Grenzen liegen in `chargemanager.py`, unverändert; sie wirken auf die KEBA erst durch eine funktionierende Pause.
+- Verlorenes `ena 0`: `isCharging()` bleibt True, der Manager sendet erneut. Sendefehler → `errorcode` 2.
+- Freigabe bei falsch gelesenem Stecker (Bit 2 fehlt trotz Auto) würde die Pause bei jedem Poll aufheben → Messung 1 und 3 sind zwingend.
+- Lesefehler von Status und Leistung: letzter Ladezustand bleibt (Punkt 6); bei dauerhaftem Ausfall wird der Stopp je Zyklus wiederholt (sichere Richtung).
+- Scheitert schon der Modbus-Connect, gilt die Box als offline und bekommt keinen Stopp; nach 3 Zyklen DISABLED, beim Wiederkehren schaltet ein noch ladendes Auto auf SLOW (heutiges Verhalten). Ebenso fällt der Jetson aus: Failsafe, eigene Story. Status 4 (Fehler) bleibt eigene Story; „Fehler → stoppen“ deckt hier nur fehlgeschlagene Befehle ab.
+- Häufiges Schalten belastet Schütz und Auto; manche Autos wachen nach einer Pause nicht auf (unbelegt für dieses Auto) → Messung.
+
+*Gate vor dem Developer (Owner, Auto gesteckt und ladend):* Steuerung in den Einstellungen abschalten, damit der Dienst nicht dazwischenfunkt. Befehle senden mit `python -c "import socket; socket.socket(2, 2).sendto(b'ena 0', ('<KEBA-IP>', 7090))"`, ablesen mit `kebap30Test.py --note "..."`.
+1. `ena 0`, nach ca. 15 s und 60 s messen: 1000 (erwartet 5 oder 1, nicht 3), 1004 (erwartet Bit 2, 5/7), 1020 (erwartet 0), `report 2` `Enable user` (erwartet 0).
+2. `ena 1`, dann `curr 6000`: lädt das Auto ohne Umstecken wieder, nach wie vielen Sekunden?
+3. Schritt 1 und 2 nach mindestens 15 min Pause wiederholen.
+4. Optional zum Beleg des Befunds: `curr 0` während des Ladens, Leistung nach 30 s.
+5. Neu: Nach `ena 0` das Auto abstecken (kein weiterer Befehl): 1004 (erwartet 1, 3 oder 0), 1000, `report 2` `Enable user` (bleibt 0 oder wird von selbst 1?).
+6. Neu: Box mit `ena 0`, kein Auto: `ena 1`, `curr 6000` senden, `Enable user=1` prüfen, dann Auto anstecken: lädt es ohne weiteren Befehl, mit ca. 6 A?
+7. Neu, bei Gelegenheit (blockiert den Developer nicht): volles, noch gestecktes Auto: 1000, 1004, 1020.
+
+*Tests (Fakes, je mit Docstring, `tests/test_kebap30controller.py`):* Pause bei offener Session sendet genau `ena 0`, Flags zurückgesetzt; nach Pause mit ca. 10 kW und dann 0 W ist `isCharging()` nach zwei Polls False; ignorierter Stopp (Leistung bleibt) → weiter ladend; nach Pause mit Status 5 und 1 bei Stecker 7 verfügbar, Start sendet `ena 1` + `curr`; offene Session ohne Laden sendet `ena 1` erneut, beim Laden nur `curr`; Sendefehler → `errorcode` 2; Klemmung 6–32 A (vorhanden). Freigabe: ohne Auto (1004 = 3) sendet jeder Poll `ena 1`, `curr 6000` (auch beim neuen Controller = Dienstneustart); bei Stecker 5/7, Status 2/3, Stecker- oder Connect-Fehler wird nichts gesendet; nach Freigabe ist `getChargingLevel()` 0; Sendefehler bei der Freigabe bricht `readData` nicht ab; Status und Leistung unlesbar → `isCharging()` bleibt True bzw. beim neuen Controller False. Die `keba`-Fixture muss den UDP-Fake immer einsetzen, sonst sendet `readData` im Test echte Pakete.
+
+**Messung an der Box (Owner, 2026-12-23, Auto gesteckt, Steuerung dabei noch an):** `ena 0` während des Ladens: nach Test ca. 1 und 2 min Register 1000 = 5, 1004 = 7, 0 W, `Enable user` = 0, Sitzungsenergie unverändert. `ena 1` + `curr 6000`: Auto lädt ohne Umstecken wieder (Dauer nicht gemessen). Offen: Abstecken nach `ena 0`, Freigabe ohne Auto + Neuanstecken, Wiederanlauf nach >= 15 min.
+
+**Dienst-Log dazu (09:09–09:12):** Bei gesperrter Box sendet der Dienst nur `curr` (kein `ena 1`), nach 3 Versuchen „vehicle full“ → DISABLED. Danach Pause per `curr 0` (09:10:16): `Curr user` wechselt von 15000 auf 6000 → Indiz, dass `curr 0` nicht pausiert, sondern auf 6 A begrenzt (Leistung dabei nicht messbar, Box war gesperrt). Nach manuellem `ena 1` meldet der Dienst 09:11:55 „Vehicle initiated charging“ → SLOW, 3800 W.
+
+### US-16: Winter-Standard „Schnell“ beim Anstecken   [✅ fertig – noch nicht deployt]
+**Als** Nutzer **möchte ich** in einem selbst einstellbaren Winterzeitraum beim Anstecken automatisch schnell laden, **damit** das Auto bei fehlendem PV-Strom zügig voll ist.
+
+Owner-Wunsch: „wenn ich einen stecker einstecke geht er per default auf slow. ich will in den wintermonaten ab 10. november bis 10.02. eigentlich immer mit fast laden [...] ohne an festen daten zu hängen“.
+
+Befund (Code): Der Standard steckt nur in `wallboxmanager.py` Z. 187-191 (Modus DISABLED, Box lädt von selbst, keine Session → SLOW). Ein anderer gewählter Modus bleibt beim Anstecken bestehen. SLOW kann in `chargemanager.py` automatisch auf TRACKED wechseln (und zurück), FAST wird nie automatisch verlassen.
+
+**Owner-Entscheidung (Variante B, einstellbarer Zeitraum):** FAST nur, wenn heute im Zeitraum **und** Hausbatterie-SOC < 20 % (feste Konstante `WINTER_FAST_MAX_SOC`, kein Einstellungsfeld). Sonst SLOW; ebenso bei unbekanntem, nicht lesbarem, veraltetem (> 4 min) oder unplausiblem SOC. Quelle wie in `chargemanager.py`: `modbus.soc`, Maximum der letzten 4 min. Prüfung nur im Moment des Eigenstarts, kein späteres automatisches Umschalten; ein manuell gewählter Modus gewinnt.
+
+**Fertig, wenn:**
+- [ ] SOC 19 % im Zeitraum → FAST, SOC 20 % → SLOW; SOC fehlt/veraltet/unlesbar/außerhalb 0–100 → SLOW.
+- [ ] Passt beim Eigenstart der Zeitraum, aber die Batteriebedingung verhindert FAST, erklärt ein INFO-Log (englisch) den Grund: SOC-Wert und 20-%-Grenze bzw. warum der SOC unbekannt ist. Außerhalb des Zeitraums keine solche Meldung.
+- [ ] Einstellungsseite, Karte Wallboxen: „Fast by default from“ / „to“ (englisch wie die übrige Seite, TT.MM, vorbelegt 10.11 und 10.02); gilt ohne Neustart. Beide leer = Funktion aus.
+- [ ] Liegt heute im Zeitraum (Grenzen inklusive, über den Jahreswechsel) und ist der SOC < 20 %, schaltet „Vehicle initiated charging“ auf FAST, sonst wie bisher auf SLOW.
+- [ ] Ungültige oder unlesbare Werte → SLOW.
+- [ ] Ein manuell gewählter Modus wird nicht überschrieben; der Zeitraum wirkt nur im Moment des Auto-Switch.
+- [ ] Sicherheitsgrenzen unverändert (FAST = 15 A wie bisher, KEBA-Klemmung 6–32 A), `chargemanager.py` und Controller unverändert.
+- [ ] Fake-Tests je Kriterium; `pytest` bleibt grün.
+
+**Bekannte Folgen (heutiges FAST-Verhalten, nicht Teil der Story):**
+- **Hausbatterie:** Der Dienst schreibt nichts an den SolarEdge und der Batterieschutz greift in FAST nie. Die 20-%-Bedingung gilt nur beim Start; eine danach geladene Batterie kann ins Auto entladen werden, sofern der Wechselrichter das nicht verhindert (nicht gemessen).
+- Der Smart Plug wird abgeschaltet, solange das Auto in FAST lädt (`smartplug.py` Z. 189-196).
+
+**Zusammenspiel:** US-13: nach dem Abstecken geht das System auf DISABLED, das nächste Auto bekommt wieder den Standard (Pulsar: Modus bleibt ggf. stehen). US-15: Freigabe lädt zuerst mit 6 A, dann 15 A. US-15 vor oder mit US-16 deployen: solange die Pause nicht wirkt, könnte eine weiterladende Box auf FAST statt SLOW springen.

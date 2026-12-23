@@ -41,8 +41,11 @@ class FakeModbusClient:
 
 
 @pytest.fixture
-def keba(db, monkeypatch):
-    """A Kebap30Controller wired to the fake Modbus client, without the real 0.8 s register pauses."""
+def keba(db, monkeypatch, udp):
+    """A Kebap30Controller wired to the fake Modbus and UDP doubles, without the real register pauses.
+
+    The UDP fake is always active because readData itself sends commands (release without vehicle).
+    """
     FakeModbusClient.calls = []
     FakeModbusClient.register_values = {1000: [0, 3], 1020: [0, 3_500_000]}
     monkeypatch.setattr(kebap30controller, "ModbusTcpClient", FakeModbusClient)
@@ -302,3 +305,154 @@ def test_start_after_no_vehicle_sends_ena_1_again(keba, udp):
     udp.sent = []
     keba.setCharging(6, True)
     assert udp.sent[:2] == [b"ena 1", b"curr 6000"]
+
+
+def _charging(keba, power_mw=10_000_000, status=3):
+    """Configure the fake box as charging with a plugged vehicle (default 10 kW) and poll once."""
+    FakeModbusClient.register_values = {1000: [0, status], 1004: [0, 7], 1020: [0, power_mw]}
+    keba.readData()
+
+
+def test_pause_with_open_session_sends_only_ena_0(keba, udp):
+    """A pause sends exactly ena 0 (curr 0 does not pause the real box) and resets limit and flags."""
+    _charging(keba)
+    keba.setCharging(16, True)
+    udp.sent = []
+    assert keba.setCharging(16, False) == {"errorcode": 0}
+    assert udp.sent == [b"ena 0"]
+    assert keba.getChargingLevel() == 0
+    assert keba._session_active is False
+    assert keba._charging_requested is False
+
+
+def test_pause_is_reported_as_not_charging_after_two_polls(keba, udp):
+    """10 kW then 0 W: the restarted smoothing lets the 2-poll debounce confirm the pause."""
+    _charging(keba)
+    keba.setCharging(16, True)
+    keba.setCharging(16, False)
+    _idle(keba, 5)
+    _poll_twice(keba)
+    assert keba.isCharging() is False
+
+
+def test_ignored_stop_is_still_reported_as_charging(keba, udp):
+    """If the box keeps drawing power after ena 0, the manager must see it and send the stop again."""
+    _charging(keba)
+    keba.setCharging(16, False)
+    data = _poll_twice(keba)
+    assert keba.isCharging() is True
+    assert data["chargingpower"] == 10000
+
+
+@pytest.mark.parametrize("state", [5, 1])
+def test_restart_after_pause_without_replugging(keba, udp, state):
+    """After a pause (state 5 or 1, plug 7) the box stays available and a start sends ena 1 and curr."""
+    _charging(keba)
+    keba.setCharging(16, False)
+    _idle(keba, state, 7)
+    _poll_twice(keba)
+    assert keba.isAvailable() is True
+    udp.sent = []
+    keba.setCharging(10, True)
+    assert udp.sent == [b"ena 1", b"curr 10000"]
+
+
+def test_start_repeats_ena_1_until_charging(keba, udp):
+    """A lost ena 1 is repeated while the box does not charge; while charging only curr is sent."""
+    _idle(keba, 5)
+    _poll_twice(keba)
+    keba.setCharging(10, True)
+    udp.sent = []
+    keba.setCharging(10, True)
+    assert udp.sent == [b"ena 1", b"curr 10000"]
+    _charging(keba)
+    udp.sent = []
+    keba.setCharging(12, True)
+    assert udp.sent == [b"curr 12000"]
+
+
+def test_pause_send_failure_returns_errorcode_2(keba, udp, monkeypatch):
+    """A failing UDP send is reported to the caller instead of faking a successful pause."""
+    _charging(keba)
+
+    def fail(self, data, address):
+        """Simulate a network error on send."""
+        raise OSError("network unreachable")
+
+    monkeypatch.setattr(udp, "sendto", fail)
+    assert keba.setCharging(16, False) == {"errorcode": 2}
+
+
+def test_every_poll_without_vehicle_releases_the_box(keba, udp, caplog):
+    """Without a vehicle each poll (also of a restarted service) sends ena 1 + curr 6000, logged once."""
+    _idle(keba, 5, 3)
+    with caplog.at_level("INFO"):
+        keba.readData()
+        keba.readData()
+    assert udp.sent == [b"ena 1", b"curr 6000"] * 2
+    assert len([r for r in caplog.records if "box released" in r.getMessage()]) == 1
+
+
+def test_release_is_logged_again_after_the_next_absence(keba, udp, caplog):
+    """A new absence after a plugged vehicle gets its own info log line."""
+    with caplog.at_level("INFO"):
+        for plug in (3, 7, 3):
+            _idle(keba, 1, plug)
+            keba.readData()
+    assert len([r for r in caplog.records if "box released" in r.getMessage()]) == 2
+
+
+def test_release_resets_the_current_level(keba, udp):
+    """After a release the level is 0 A, so the manager sends its setpoint to the next car again."""
+    _charging(keba)
+    keba.setCharging(15, True)
+    _idle(keba, 1, 3)
+    keba.readData()
+    assert keba.getChargingLevel() == 0
+
+
+@pytest.mark.parametrize("registers, connect_ok", [
+    ({1000: [0, 5], 1004: [0, 5], 1020: [0, 0]}, True),
+    ({1000: [0, 5], 1004: [0, 7], 1020: [0, 0]}, True),
+    ({1000: [0, 2], 1004: [0, 3], 1020: [0, 0]}, True),
+    ({1000: [0, 3], 1004: [0, 3], 1020: [0, 0]}, True),
+    ({1000: [0, 5], 1020: [0, 0]}, True),
+    ({1004: [0, 3], 1020: [0, 0]}, True),
+    ({1000: [0, 5], 1004: [0, 3], 1020: [0, 0]}, False),
+], ids=["plug5", "plug7", "state2", "state3", "plug_read_error", "status_read_error", "connect_error"])
+def test_no_release_with_vehicle_or_unknown_plug(keba, udp, monkeypatch, registers, connect_ok):
+    """A plugged (paused) car or any read/connection error must never unlock the box: nothing is sent."""
+    FakeModbusClient.register_values = registers
+    if not connect_ok:
+        monkeypatch.setattr(FakeModbusClient, "connect", lambda self: False)
+    _poll_twice(keba)
+    assert udp.sent == []
+
+
+def test_release_send_failure_does_not_break_readData(keba, udp, monkeypatch, caplog):
+    """A failing release is logged and the poll still returns its telemetry."""
+    def fail(self, data, address):
+        """Simulate a network error on send."""
+        raise OSError("network unreachable")
+
+    monkeypatch.setattr(udp, "sendto", fail)
+    _idle(keba, 1, 3)
+    data = keba.readData()
+    assert data["isconnected"] == 0
+    assert "release failed" in caplog.text
+
+
+def test_status_and_power_read_failure_keeps_charging_state(keba):
+    """A Modbus dropout is no measurement: a charging box stays 'charging' so a due pause is not skipped."""
+    _charging(keba)
+    FakeModbusClient.register_values = {}
+    for _ in range(4):
+        keba.readData()
+    assert keba.isCharging() is True
+
+
+def test_status_and_power_read_failure_on_new_controller_is_not_charging(keba):
+    """Without any successful read there is no proof of charging (US-12)."""
+    FakeModbusClient.register_values = {}
+    _poll_twice(keba)
+    assert keba.isCharging() is False

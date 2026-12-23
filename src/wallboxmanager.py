@@ -112,6 +112,9 @@ def main():
     Safety relevance: when the control switch is off, no wallbox is polled and no command is sent;
     the switch is evaluated at the start of each cycle, before each device, right after readData()
     (before any auto-switch or offline handling), inside the retry wait and before the chargelog entry.
+    A vehicle that starts charging on its own while the mode is DISABLED gets the default mode of
+    getDefaultChargemode() (SLOW, or FAST = 15 A in the winter window with a low house battery). The
+    default is evaluated only at that moment; a mode selected by the user always wins.
     """
     log.info(f"Module {__name__} started...")
 
@@ -185,9 +188,17 @@ def main():
                 if (device.isAvailable() and not device.is_locked()):
                     
                     if (chargemode == chargemanagercommon.DISABLED_MODE and device.isCharging() and not device.isActiveChargingSession()):
-                        log.info(f"ID {device.getID()}: Vehicle initiated charging. Auto-switching to SLOW_MODE.")
-                        chargemode = chargemanagercommon.SLOW_MODE
-                        chargemanagercommon.setChargemode(chargemode)
+                        # the cycle's mode may be outdated after the slow polls: never overwrite a mode
+                        # the user has selected in the meantime
+                        selectedMode = chargemanagercommon.getChargemode()
+                        if (selectedMode in (chargemanagercommon.FAST_MODE, chargemanagercommon.SLOW_MODE,
+                                             chargemanagercommon.TRACKED_MODE)):
+                            chargemode = selectedMode
+                        else:
+                            chargemode = chargemanagercommon.getDefaultChargemode(datetime.now(tz).date())
+                            modeName = "FAST_MODE" if chargemode == chargemanagercommon.FAST_MODE else "SLOW_MODE"
+                            log.info(f"ID {device.getID()}: Vehicle initiated charging. Auto-switching to {modeName}.")
+                            chargemanagercommon.setChargemode(chargemode)
                         device.setActiveChargingSession(True)
                     
                     con = chargemanagercommon.getDBConnection()              

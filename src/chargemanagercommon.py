@@ -8,7 +8,9 @@ import threading
 import logging
 import sqlite3 
 import math
+import re
 import traceback
+from datetime import date
 
 log = logging.getLogger(__name__)
 
@@ -41,6 +43,14 @@ PLUGSTARTFROMSOC ='plugstartFromSOC'
 PLUGENABLED ='plugEnabled'
 ALLOWPLUGUSEHOUSEBATTERY ='allowPlugUseBattery'
 CONTROLENABLED = 'controlEnabled'
+WINTERFASTFROM = 'winterFastFrom'
+WINTERFASTTO = 'winterFastTo'
+
+# House battery SOC in %: the winter default FAST only applies strictly below this value, so a filled
+# house battery is not drained into the car.
+WINTER_FAST_MAX_SOC = 20
+# Age in minutes up to which an inverter measurement counts as current (same window as chargemanager).
+SOC_MAX_AGE_MINUTES = 4
 
 SOLAREDGE_SETTINGS_DIRTY = True
 NRGKICK_SETTINGS_DIRTY = True
@@ -85,6 +95,110 @@ def isControlEnabled():
         return 0 if int(getSettings().get(CONTROLENABLED, 1)) == 0 else 1
     except (TypeError, ValueError):
         return 1
+
+def _parseDayMonth(text):
+    """Parse a 'DD.MM' setting into a comparable tuple.
+
+    Args:
+        text: the stored setting, e.g. '10.11' (day.month); surrounding blanks are ignored.
+
+    Returns:
+        (month, day), or None if the value is not text or not an existing calendar day.
+        No side effects.
+    """
+    if not isinstance(text, str):
+        return None
+    match = re.fullmatch(r"([0-9]{1,2})\.([0-9]{1,2})", text.strip())
+    if match is None:
+        return None
+    day, month = int(match.group(1)), int(match.group(2))
+    try:
+        date(2000, month, day)  # a leap year, so 29.02 is accepted
+    except ValueError:
+        return None
+    return (month, day)
+
+def getHouseBatterySoc():
+    """Return the current house battery state of charge and, if it cannot be trusted, why.
+
+    Uses the same source as the charging strategy: column 'soc' of table 'modbus', highest value of
+    the last SOC_MAX_AGE_MINUTES minutes.
+
+    Returns:
+        (soc, None) with the SOC in % (0..100), or (None, reason) with an English explanation for
+        the log if there is no recent measurement (stale), the database cannot be read, or a value
+        in the window is implausible (not a number or outside 0..100).
+        Safety relevance: unlike the strategy, a missing value is never replaced by 0, because 0
+        would look like an empty battery and enable fast charging. No side effects besides one read.
+    """
+    con = None
+    try:
+        con = getDBConnection()
+        cur = con.cursor()
+        cur.execute("SELECT min(soc), max(soc) FROM modbus WHERE timestamp BETWEEN "
+                    "datetime('now', ?, 'localtime') AND datetime('now','localtime')",
+                    (f"-{SOC_MAX_AGE_MINUTES} minute",))
+        lowest, highest = cur.fetchone()
+        cur.close()
+        if lowest is None:
+            return None, f"no measurement in the last {SOC_MAX_AGE_MINUTES} minutes (missing or stale)"
+        # text values sort above all numbers in SQLite, so they fail this check as well
+        if not (isinstance(highest, (int, float)) and 0 <= lowest and highest <= 100):
+            return None, f"implausible measurement (min={lowest}, max={highest})"
+        return highest, None
+    except Exception:
+        log.error(traceback.format_exc())
+        return None, "database cannot be read"
+    finally:
+        if con is not None:
+            con.close()
+
+def getDefaultChargemode(today):
+    """Return the charge mode to use when a vehicle starts charging on its own.
+
+    FAST_MODE only if both conditions hold, otherwise SLOW_MODE:
+    1. today lies in the winter window 'winterFastFrom'..'winterFastTo' (DD.MM, both ends included,
+       the window may span the turn of the year), and
+    2. the house battery SOC is known and below WINTER_FAST_MAX_SOC %.
+
+    Args:
+        today: the local calendar date (datetime.date).
+
+    Returns:
+        FAST_MODE or SLOW_MODE. Empty (feature off), invalid or unreadable settings and an unknown
+        SOC all yield SLOW_MODE.
+        Safety relevance: FAST charges with the maximum current of 15 A and has no house battery
+        protection, therefore every doubt falls back to SLOW. Side effects: database reads; inside
+        the window an INFO log line explains a refused (or granted) FAST default.
+    """
+    try:
+        settings = getSettings()
+        start = _parseDayMonth(settings.get(WINTERFASTFROM))
+        end = _parseDayMonth(settings.get(WINTERFASTTO))
+        if start is None or end is None:
+            return SLOW_MODE
+        current = (today.month, today.day)
+        if start <= end:
+            inWindow = start <= current <= end
+        else:  # window spans the turn of the year, e.g. 10.11 - 10.02
+            inWindow = current >= start or current <= end
+        if not inWindow:
+            return SLOW_MODE
+        soc, reason = getHouseBatterySoc()
+        # the owner expects FAST inside the window, so say why it is not used
+        if soc is None:
+            log.info(f"Winter window active, but not switching to FAST: house battery SOC unknown, {reason}. "
+                     f"FAST needs a SOC below {WINTER_FAST_MAX_SOC} %.")
+            return SLOW_MODE
+        if soc >= WINTER_FAST_MAX_SOC:
+            log.info(f"Winter window active, but not switching to FAST: house battery SOC {soc} % "
+                     f"is not below {WINTER_FAST_MAX_SOC} %.")
+            return SLOW_MODE
+        log.info(f"Winter window active and house battery SOC {soc} % is below {WINTER_FAST_MAX_SOC} %: FAST.")
+        return FAST_MODE
+    except Exception:
+        log.error(traceback.format_exc())
+    return SLOW_MODE
 
 def getDBConnection():
     con = sqlite3.connect('/data/chargemanager_db.sqlite3',timeout=7)
@@ -643,8 +757,10 @@ def initSettingsTable():
     """Create the 'settings' table, migrate it and insert the default row if it is empty.
 
     No parameters, no return value. Side effects: DDL/INSERT on the database; adds the missing
-    'controlEnabled' column to settings tables created by older versions.
-    Safety relevance: the migration default is 1 (control on), so an update keeps the previous behaviour.
+    'controlEnabled', 'winterFastFrom' and 'winterFastTo' columns to settings tables that lack them.
+    Safety relevance: the control default is 1 (control on), so an update keeps the previous behaviour.
+    The winter window defaults to 10.11 - 10.02 (owner decision); it only takes effect together with
+    a low house battery, see getDefaultChargemode().
     """
     con = getDBConnection()
     settings = None
@@ -692,6 +808,14 @@ def initSettingsTable():
             cur.execute("ALTER TABLE settings ADD COLUMN " + CONTROLENABLED + " integer NOT NULL DEFAULT 1")
             con.commit()
             cur.close()
+        # winter window (DD.MM): added the same way, for new and existing databases. The column default
+        # fills the existing row and the INSERT below; an emptied field stays empty (feature off).
+        for column, default in ((WINTERFASTFROM, '10.11'), (WINTERFASTTO, '10.02')):
+            if (column not in existingColumns):
+                cur = con.cursor()
+                cur.execute(f"ALTER TABLE settings ADD COLUMN {column} TEXT NOT NULL DEFAULT '{default}'")
+                con.commit()
+                cur.close()
         cur = con.cursor()
         cur.execute("SELECT seip FROM settings")
         settings = cur.fetchone()

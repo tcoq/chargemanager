@@ -29,6 +29,7 @@ class Kebap30Controller(WallboxBase):
         register there is no proof of charging, and a True start value made a box without
         a vehicle look like it was charging (phantom charging, wrong auto-switch to SLOW).
         _status_read_failed tracks the status register error state to log only on change.
+        _release_logged limits the release info log to once per vehicle absence (US-15).
         """
         self.ip_address = None
         self.max_phases = 2
@@ -41,6 +42,7 @@ class Kebap30Controller(WallboxBase):
         self._last_is_charging = False
         self._status_read_failed = False
         self._plug_read_failed = False
+        self._release_logged = False
         self.last_data = self._get_empty_data()
         self.low_power_count = 0
         self.last_valid_power = 0
@@ -109,6 +111,12 @@ class Kebap30Controller(WallboxBase):
         read only when the state is not 2/3 or was unreadable (saves 0.8 s per poll).
         A failed plug read means "unknown": the box stays available; a warning is logged
         only when the error state changes.
+        Changes (US-15): if status AND power register fail in the same poll, the charging state
+        is left unchanged (no measurement, no change), so a due pause is neither skipped nor
+        reported as successful. Every poll that proves "no vehicle" with status AND plug
+        register successfully read releases the box again (_release_box, UDP), because a pause
+        leaves it locked by ena 0 and a new car must be able to charge. Read or connection
+        errors never release (availability per US-13 is unaffected by this).
         Safety: current limits (6-32 A) are enforced in setCharging and untouched here.
         """
         self.readSettings()
@@ -147,6 +155,7 @@ class Kebap30Controller(WallboxBase):
                 self._status_read_failed = not status_ok
 
                 # Fetch Active Power (Register 1020, 32-bit value in mW).
+                power_ok = False
                 try:
                     res_p = client.read_holding_registers(1020, count=2, device_id=self.UNIT_ID)
                     time.sleep(0.8)
@@ -154,6 +163,7 @@ class Kebap30Controller(WallboxBase):
                         power_mw = (res_p.registers[0] << 16) | res_p.registers[1]
                         raw_watt = int(power_mw / 1000)
                         self.last_valid_power = self._smooth_power(raw_watt)
+                        power_ok = True
                     else:
                         self.last_valid_power = 0
                 except Exception:
@@ -170,8 +180,8 @@ class Kebap30Controller(WallboxBase):
                 # means "plugged in at the vehicle" (5/7); 0/1/3 mean no vehicle. Skipped for state 2/3
                 # because a vehicle is certainly present there. A read error means "unknown".
                 no_vehicle = False
+                plug_ok = False
                 if keba_state not in (2, 3):
-                    plug_ok = False
                     try:
                         res_k = client.read_holding_registers(1004, count=2, device_id=self.UNIT_ID)
                         time.sleep(0.8)
@@ -187,6 +197,11 @@ class Kebap30Controller(WallboxBase):
                     elif plug_ok and self._plug_read_failed:
                         log.warning("KEBA: Plug register 1004 readable again")
                     self._plug_read_failed = not plug_ok
+
+                # A vehicle is proven present: the next absence may log its release again.
+                # An unreadable plug register proves nothing and keeps the flag.
+                if keba_state in (2, 3) or (plug_ok and not no_vehicle):
+                    self._release_logged = False
 
                 # Only the measured power drives the charging decision and phase detection.
                 real_power = self.last_valid_power
@@ -210,7 +225,9 @@ class Kebap30Controller(WallboxBase):
                     if hasattr(self, '_handshake_counter'):
                         self._handshake_counter = 0
                     self._last_is_charging = True
-                else:
+                # Without status and power there is no measurement at all, so keep the last charging
+                # state: assuming "not charging" would skip a due pause or fake a successful one.
+                elif status_ok or power_ok:
                     self.low_power_count += 1
                     if self.low_power_count >= 2:
                         if keba_state == 3:
@@ -268,6 +285,10 @@ class Kebap30Controller(WallboxBase):
                 # and also resets session/request flags (the next start sends ena 1 again).
                 if no_vehicle:
                     self._handle_offline()
+                    # Undo a previous pause (ena 0), otherwise the next car could not charge. Unlocking
+                    # needs a fully successful reading: with an unreadable status register, do nothing.
+                    if status_ok:
+                        self._release_box()
             else:
                 self._handle_offline()
 
@@ -279,16 +300,63 @@ class Kebap30Controller(WallboxBase):
 
         return self.last_data
 
+    def _release_box(self):
+        """
+        Unlock the box while no vehicle is plugged in, so that plugging in starts charging.
+
+        A pause is sent as ena 0, which locks the box for any vehicle. This sends ena 1 and,
+        0.6 s later, curr 6000 (6000 mA = 6 A, the minimum) via UDP. It is repeated on every
+        poll without a vehicle, which survives lost datagrams and restarts of the service or
+        the box without any remembered state.
+
+        Parameters: none. Returns: None.
+        Side effects: sends two UDP datagrams (port 7090), sleeps 0.6 s, sets last_set_limit_a
+        to 0 A so the manager sends its own current to the next car. Session and request flags
+        are not touched (_handle_offline already cleared them). Send errors are logged, not
+        raised, so the telemetry poll is never aborted.
+        Safety: only call this when status and plug register were both read successfully and
+        prove that no vehicle is connected; a plugged car would otherwise resume charging from
+        the grid.
+        """
+        # Set first: even if sending fails, a stale level must not suppress the next setpoint.
+        self.last_set_limit_a = 0
+        sock = None
+        try:
+            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            sock.settimeout(2.0)
+            sock.sendto(b"ena 1", (self.ip_address, self.UDP_PORT))
+            time.sleep(0.6)
+            # Limit the released box to the minimum current, not to the last (maybe higher) setpoint.
+            sock.sendto(b"curr 6000", (self.ip_address, self.UDP_PORT))
+            if not self._release_logged:
+                log.info("KEBA ID 3: No vehicle, box released (ena 1, curr 6000).")
+                self._release_logged = True
+        except Exception as e:
+            log.error(f"KEBA UDP release failed: {e}")
+        finally:
+            if sock:
+                sock.close()
+
     def setCharging(self, currentValue, startCharging):
         """
         Sends control commands via UDP (Port 7090).
         UDP is generally faster and often accepted even if Modbus is currently locked.
 
-        Important: ena 0 terminates the RFID transaction on the wallbox side, so it is
-        only sent when there is genuinely no active session (cable pulled or first-time
-        shutdown). While a session is open and the manager only wants to pause, curr 0
-        is sent instead — this throttles the current to zero without closing the
-        transaction, allowing the session to resume without a new RFID tap.
+        Parameters: currentValue - charging current in A, clamped to 6..32 A (ignored for a
+        pause); startCharging - True to start or adjust charging, False to pause/stop.
+        Returns: {"errorcode": 0} sent, 1 box not available, 2 sending failed.
+        Side effects: sends UDP datagrams, updates the current limit and the session/request
+        flags; a pause also restarts the power smoothing.
+
+        Pause and stop are the same command, ena 0. curr 0 is not used: after curr 0 the box's
+        "Curr user" changed from 15000 to 6000 mA, which suggests it limits to 6 A instead of
+        pausing. The power drawn could not be measured then, because the box was locked.
+        ena 1 is sent before curr when no session is open or the box is not charging, so a
+        paused box starts again and a lost ena 1 datagram is repeated by the next retry.
+        The box runs without RFID authorisation; resuming on an RFID-protected box after
+        ena 0 is untested.
+        Safety: ena 0 is what keeps grid power from being drawn; a lost datagram shows up as
+        still measured power, and the manager sends the stop again.
         """
         if not self.isAvailable():
             return {"errorcode": 1}
@@ -300,7 +368,8 @@ class Kebap30Controller(WallboxBase):
             target_a = max(6, min(32, target_a))
             # ... inside setCharging ...
             if startCharging:
-                if not self._session_active:
+                # Not charging can mean the box is still locked (lost ena 1); sending it twice is harmless.
+                if not self._session_active or not self._last_is_charging:
                     log.info(f"KEBA ID 3: Sending ENA 1 and Initial Current {target_a}A")
                     sock.sendto(b"ena 1", (self.ip_address, self.UDP_PORT))
                     time.sleep(0.6)
@@ -323,21 +392,15 @@ class Kebap30Controller(WallboxBase):
                 self.last_set_limit_a = target_a
                 self._charging_requested = True
             else:
-                if self._session_active:
-                    target_a = 0   # statt max(6, min(32, target_a))
-                    sock.sendto(f"curr {target_a * 1000}".encode(), (self.ip_address, self.UDP_PORT))
-                    self.last_set_limit_a = target_a
-                    self._charging_requested = False
-                    log.info(f"KEBA ID 3: Pause via curr {target_a}A (session kept open).")
-                else:
-                    # CHANGED: clean stop with curr 0 instead of currtime 0 0
-                    sock.sendto(b"curr 0", (self.ip_address, self.UDP_PORT))
-                    time.sleep(0.3)
-                    sock.sendto(b"ena 0", (self.ip_address, self.UDP_PORT))
-                    self.last_set_limit_a = 0
-                    self._charging_requested = False
-                    self._session_active = False
-                    log.info("KEBA ID 3: Stop Command sent via UDP (session closed).")
+                # ena 0 locks the box; no curr 0 before it, that would only change the user limit.
+                sock.sendto(b"ena 0", (self.ip_address, self.UDP_PORT))
+                self.last_set_limit_a = 0
+                self._charging_requested = False
+                self._session_active = False
+                # Restart the smoothing so the next poll takes the raw value; the decaying average
+                # would stay above 500 W for several polls and make the pause look failed.
+                self.last_valid_power = 0
+                log.info("KEBA ID 3: Pause/stop via ena 0.")
             return {"errorcode": 0}
 
         except Exception as e:

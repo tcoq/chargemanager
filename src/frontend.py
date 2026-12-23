@@ -210,7 +210,8 @@ def saveForm():
     No parameters (uses the Flask request form). Returns the rendered settings page, or "FORBIDDEN"
     when the authentication fails. Side effects: writes the 'settings' table, sets the *_DIRTY flags.
     Safety relevance: the control switch accepts only "0" or "1" and defaults to "1", so a malformed
-    or old form can never disable the charge control by accident.
+    or old form can never disable the charge control by accident. The winter window fields (DD.MM)
+    are stored as entered; invalid values are treated as SLOW by getDefaultChargemode().
     """
     try:
         status = checkAuth(request)
@@ -249,6 +250,12 @@ def saveForm():
         # form) falls back to "1" so the control is never switched off by accident
         controlEnabledForm = request.form.get(chargemanagercommon.CONTROLENABLED, "1")
         data[chargemanagercommon.CONTROLENABLED]  = controlEnabledForm if controlEnabledForm in ("0", "1") else "1"
+
+        # winter window: an empty field switches the feature off, a missing field (old form) must not
+        # overwrite the stored value
+        for key in (chargemanagercommon.WINTERFASTFROM, chargemanagercommon.WINTERFASTTO):
+            if key in request.form:
+                data[key] = request.form[key].strip()
 
         chargemanagercommon.saveSettings(data)
 
