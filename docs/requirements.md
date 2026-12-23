@@ -21,12 +21,21 @@
 
 Hinweis: `wallboxmanager.main()` ist eine einzige Endlosschleife und daher nicht einzeln testbar; ein Umbau ist laut Code-Stil nicht erlaubt, solange keine Logikänderung dort ansteht.
 
-### US-2: Ladestatus in /api/status   [offen]
+### US-2: Ladestatus in /api/status   [✅ fertig – noch nicht deployt]
 **Als** Deploy-Agent **möchte ich** sehen, ob gerade geladen wird, **damit** ich keinen Ladevorgang unterbreche.
 
 **Fertig, wenn:**
-- [ ] `/api/status` liefert zusätzlich `charging` (bool) und `chargemode`.
-- [ ] `scripts/jetson/deploy.sh` wertet das Feld im Preflight aus.
+- [x] `/api/status` liefert zusätzlich `charging` (bool) und `chargemode`.
+- [x] `scripts/jetson/deploy.sh` wertet das Feld im Preflight aus (bestehender grep passt, unverändert).
+
+Umsetzung:
+- Quelle: Tabelle `wallboxes` (`ischarging`, `timestamp`), die `wallboxmanager.py` je Zyklus für alle drei Boxen schreibt.
+- `charging: true`: mindestens eine höchstens 120 s alte Zeile lädt. `charging: false`: alle Zeilen so frisch und keine lädt.
+- Sonst fehlt das Feld (deploy.sh meldet „unbekannt“): veraltete oder nie geschriebene Zeile, Tabelle leer/nicht lesbar.
+- `controlEnabled=0`: kein Polling, `ischarging` wird auf 0 gesetzt, eine laufende Ladung läuft aber weiter. Das Feld fehlt daher immer.
+- Ohne Wechselrichterdaten bleiben 404/500 erhalten, die Antwort enthält trotzdem `charging`/`chargemode`.
+- Grenzen: Eine nicht erreichbare Box schreiben die Controller als „lädt nicht“ (frischer Zeitstempel); das ist von „nicht vorhanden“ nicht unterscheidbar und ergibt `false`.
+  Bei „unbekannt“ bricht deploy.sh nicht ab (nur Hinweis). Mit aktivierter Authentifizierung liefert der Preflight 403, also ebenfalls „unbekannt“.
 
 ### US-3: KEBA-Modbus `slave` → `device_id`   [✅ fertig – auf dem Jetson/KEBA noch nicht verifiziert]
 **Als** KEBA-Nutzer **möchte ich**, dass die Register 1001/1020 wirklich gelesen werden, **damit** Status und Leistung nicht nur geschätzt sind.

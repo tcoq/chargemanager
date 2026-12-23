@@ -57,6 +57,6 @@ Nachteil wie bisher: stürzt der Container ab, startet er nicht von selbst neu (
 `weekly-reboot.sh` (Freitag 02:00, `pkill -f python3`) funktioniert weiter; sauberer wäre `docker stop -t 20 chargemanager` – optional, Datei gehört root.
 
 ## Bekannte Grenzen
-- `/api/status` liefert noch kein `charging` (US-2) → Preflight kann Ladevorgang noch nicht erkennen, gibt nur einen Hinweis.
+- `/api/status` liefert `charging` (US-2), sofern der Zustand bekannt ist; bei „unbekannt“ (veraltet, Steuerung aus, Secret aktiv) gibt der Preflight nur einen Hinweis. Eine nicht erreichbare Box zählt als „lädt nicht“.
 - Alter Docker auf dem Nano: `builder prune` kann fehlen – wird ignoriert.
 - Build auf dem Nano ist langsam; bei > 5 min Cross-Build mit `buildx` + `docker save | ssh docker load` erwägen.

@@ -10,10 +10,15 @@ import os
 import json
 import logging
 import chargemanagercommon 
+from datetime import datetime, timezone
 
 AUTHENTICATION_ENABLED = 0
 SECRET_KEY = 0
 WEBPORT = 0
+
+# Maximum age of a 'wallboxes' row for /api/status. A normal poll cycle takes seconds, but the start/stop
+# retries of the wallbox manager (3 x 13 s plus reads) can delay the other rows by about a minute.
+WALLBOX_DATA_MAX_AGE_SEC = 120
 
 log = logging.getLogger(__name__)
 
@@ -142,8 +147,89 @@ def renderPage():
 
     return render_template('index.html', row = row, trackedcharging = trackedcharging , fastcharging = fastcharging, slowcharging=slowcharging, controls=controls, wallboxes=wallboxes, disabledcharging=disabledcharging, secret=secret, tempdata=getJSONForSolaredgeData(), controlEnabled=chargemanagercommon.isControlEnabled())
 
+def getChargingState():
+    """Return whether any wallbox is charging right now, or None if this cannot be determined.
+
+    Source is the 'wallboxes' table, which the wallbox manager rewrites for every box in each poll cycle
+    (column 'ischarging', 'timestamp' as timezone-aware local time).
+
+    Returns:
+        True if at least one row not older than WALLBOX_DATA_MAX_AGE_SEC seconds reports charging;
+        False only if all rows are that fresh and none is charging; None if the control is switched off
+        (no polling), the table is empty or unreadable, or a row is stale or has no valid timestamp.
+    Side effects: read-only database access. Safety relevance: the deployment restarts the service
+    unless it sees "charging": true, so doubt must never be reported as False.
+    Limitation: the controllers store an unreachable box as "not charging" with a fresh timestamp, which
+    cannot be told apart from a box that is not installed.
+    """
+    # Why: with the control off nothing is polled and releaseWallboxes() writes ischarging = 0 although a
+    # running session continues; the old timestamps would still look fresh for a while.
+    if chargemanagercommon.isControlEnabled() == 0:
+        return None
+    con = None
+    try:
+        con = chargemanagercommon.getDBConnection()
+        cur = con.cursor()
+        cur.execute("SELECT timestamp, ischarging FROM wallboxes")
+        rows = cur.fetchall()
+        cur.close()
+    except Exception:
+        log.error(traceback.format_exc())
+        return None
+    finally:
+        if con is not None:
+            con.close()
+
+    now = datetime.now(timezone.utc)
+    allFresh = len(rows) > 0
+    for timestamp, ischarging in rows:
+        try:
+            age = (now - datetime.fromisoformat(timestamp)).total_seconds()
+            charging = int(ischarging) == 1
+        except (TypeError, ValueError):
+            # never polled (initial value 0) or damaged row
+            allFresh = False
+            continue
+        # a timestamp in the future (clock jump) proves nothing either
+        if not 0 <= age <= WALLBOX_DATA_MAX_AGE_SEC:
+            allFresh = False
+        elif charging:
+            return True
+    return False if allFresh else None
+
+
+def getStatusFields():
+    """Return the charging related fields of /api/status.
+
+    Returns:
+        dict with 'charging' (bool) and 'chargemode' (int: 0 disabled, 1 fast, 2 slow, 3 tracked).
+        A field whose value cannot be determined is left out, so deploy.sh reports "unknown".
+    Side effects: read-only database access. Safety relevance: see getChargingState().
+    """
+    fields = {}
+    charging = getChargingState()
+    if charging is not None:
+        fields["charging"] = charging
+    try:
+        chargemode = chargemanagercommon.getChargemode()
+        if chargemode in (0, 1, 2, 3):
+            fields["chargemode"] = chargemode
+    except Exception:
+        # getChargemode() raises on an empty 'controls' table
+        log.error(traceback.format_exc())
+    return fields
+
+
 @server.route("/api/status")
 def getApiStatus():
+    """Return the live status as JSON for external agents (e.g. the deploy preflight).
+
+    No parameters (uses the Flask request, 'secret' if authentication is enabled). Returns
+    pvprod [W], soc [%] and the fields of getStatusFields(); "FORBIDDEN" (403) on failed authentication.
+    Without inverter data the answer keeps its error code (404 no rows, 500 database error) but still
+    carries the charging fields. Side effects: read-only database access. Safety relevance: see
+    getChargingState().
+    """
     status = checkAuth(request)
     if (status == -1):
         return "FORBIDDEN", 403
@@ -156,16 +242,18 @@ def getApiStatus():
         cur.close()
     except Exception:
         log.error(traceback.format_exc())
-        return {"error": "Database error"}, 500
+        # missing inverter data must not hide the charging state from the deployment
+        return {"error": "Database error", **getStatusFields()}, 500
     finally:
         con.close()
 
     if row is None:
-        return {"error": "No data available"}, 404
+        return {"error": "No data available", **getStatusFields()}, 404
 
     return {
         "pvprod": row[0],
-        "soc": row[1]
+        "soc": row[1],
+        **getStatusFields()
     }
                
 @server.route("/chargemode", methods=['POST', 'GET'])
