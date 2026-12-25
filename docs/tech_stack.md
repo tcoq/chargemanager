@@ -47,3 +47,11 @@ Der Owner will seinen Code weiter selbst verstehen. Deshalb:
 
 ## Token-Regeln
 Nur lesen, was nötig ist (erst Grep/Glob). Keine Logs/DB/`data/` lesen. Berichte kurz.
+
+## Test-Richtlinie (gegen Test-Wildwuchs)
+Ziel: wenige, aussagekräftige Tests. Mehr Tests ≠ mehr Qualität (Kosten, Wartung, Laufzeit).
+1. **Budget:** Pro Story höchstens ca. 2–3 neue Tests; mehr nur mit Begründung im Bericht. Keine Tests für UI Bugfixes.
+2. **Ein Test darf mehrere Kriterien prüfen** und ein Kriterium darf von einem bestehenden Test abgedeckt sein. Kein Test pro Zeile, pro Getter oder pro Feld.
+3. **Parametrisieren statt kopieren:** 
+4. **Testpyramide:** Viele Unit-Tests (ohne DB/Client, reine Logik), mittlere Zahl Integrationstests, Neue Browser-Tests nur mit PO-Freigabe. Eine Logikprüfung nie als Integrationstest schreiben, wenn sie ohne DB geht. Die Verteilung der neuen Tests nennt der Bericht.
+
